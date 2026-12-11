@@ -1,7 +1,7 @@
 # PaperTally AI
 
 <p align="center">
-  <img src="docs/overview_walkthrough.gif" alt="PaperTally AI Walkthrough" width="840px" style="border-radius: 12px;" />
+  <img src="docs/overview_walkthrough.gif" alt="PaperTally AI Walkthrough" width="860px" style="border-radius: 12px;" />
 </p>
 
 <p align="center">
@@ -13,31 +13,37 @@
 
 **PaperTally AI** is a teacher answer-booklet counting, verification, and record-keeping station built with **FastAPI**, **SQLite**, **adaptive WebP compression**, and **Gemini 2.5 Flash** structured mark extraction.
 
-Designed specifically for lecturers grading **4–6 page physical answer booklets** in batches of **80–100 papers**, it replaces manual mark counting with RAM-only phone capture, strict per-student booklet session locking, duplicate prevention, 1-tap side-by-side verification, and automated photo retention cleanup.
+Designed specifically for lecturers grading **8–12+ page Hindi & English answer booklets** (80 marks) in batches of **80–100 papers**, it replaces manual mark counting with RAM-only phone capture, strict per-student booklet session locking, duplicate & subtotal guards, 1-tap side-by-side verification, and automated photo retention cleanup.
 
 ---
 
-## Live Interface Snapshots
+## Live Interface Snapshots (Dark & Light Modes)
 
 <table align="center" width="100%">
   <tr>
-    <td width="65%" align="center">
-      <b>Studio Dashboard (Dark Mode Default + Light Mode Toggle)</b><br/><br/>
-      <img src="docs/screenshots/01_overview.png" alt="PaperTally Studio Overview" width="100%" style="border-radius: 8px;" />
+    <td width="50%" align="center">
+      <b>Studio Overview — Dark Mode (Default)</b><br/><br/>
+      <img src="docs/screenshots/01_overview.png" alt="PaperTally Overview Dark Mode" width="100%" style="border-radius: 8px;" />
     </td>
-    <td width="35%" align="center">
-      <b>Mobile RAM-Only Scanner</b><br/><br/>
-      <img src="docs/screenshots/03_mobile_scanner.png" alt="PaperTally Mobile Scanner" width="100%" style="border-radius: 8px;" />
+    <td width="50%" align="center">
+      <b>Studio Overview — Light Mode</b><br/><br/>
+      <img src="docs/screenshots/02_overview_light.png" alt="PaperTally Overview Light Mode" width="100%" style="border-radius: 8px;" />
     </td>
   </tr>
   <tr>
-    <td align="center">
-      <b>Booklet Stack Capture (4–6 Pages / Student)</b><br/><br/>
-      <img src="web/static/assets/detail_stack.png" alt="4-Page Booklet Stack" width="100%" style="border-radius: 8px;" />
+    <td width="50%" align="center">
+      <b>Live Grading Workbench — Dark Mode</b><br/><br/>
+      <img src="docs/screenshots/04_workbench_dark.png" alt="PaperTally Workbench Dark Mode" width="100%" style="border-radius: 8px;" />
     </td>
-    <td align="center">
-      <b>Red-Pen Margin Mark Extraction</b><br/><br/>
-      <img src="web/static/assets/detail_marks.png" alt="Red-Ink Margin Marks" width="100%" style="border-radius: 8px;" />
+    <td width="50%" align="center">
+      <b>Live Grading Workbench — Light Mode</b><br/><br/>
+      <img src="docs/screenshots/05_workbench_light.png" alt="PaperTally Workbench Light Mode" width="100%" style="border-radius: 8px;" />
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <b>Zero-Scroll Mobile RAM Scanner (Booklet &amp; Q-Paper Modes)</b><br/><br/>
+      <img src="docs/screenshots/03_mobile_scanner.png" alt="PaperTally Mobile Scanner" width="320px" style="border-radius: 12px;" />
     </td>
   </tr>
 </table>
@@ -51,8 +57,8 @@ flowchart TD
     A["Phone Camera (/mobile Canvas RAM or IP Webcam /shot.jpg)"] -->|"Direct WebP Upload (0 bytes on phone)"| B["Sharpness & Adaptive WebP Prep (1600px, <=200 KB)"]
     B --> C{"Duplicate / Cover Guard"}
     C -->|"Blurry / dHash Match / New Cover Page"| D["Instant Audio Alert + 1-Tap Split / Retake"]
-    C -->|"Valid Page 1..6"| E["Append to booklet_session_id"]
-    E -->|"Tap 'Booklet Completed'"| F["Gemini 2.5 Flash Structured Tally (Temp 0.0)"]
+    C -->|"Valid Page 1..12+"| E["Append to booklet_session_id"]
+    E -->|"Tap 'Done'"| F["Parallel 3-Page Chunked Gemini 2.5 Flash + Subtotal Filter"]
     F --> G["SQLite Records + Review Workbench + .xlsx/.csv Export"]
     G --> H["Retention Daemon: Purge Photos After Verification / Grace Window"]
 ```
@@ -60,11 +66,10 @@ flowchart TD
 ---
 
 ## Key Features
-- **RAM-Only Phone Camera Capture (`/mobile`):** Captures rear-camera stills onto an offscreen HTML5 `<canvas>` in browser RAM and streams WebP blobs straight to FastAPI—zero photos saved to the phone gallery. Includes **Hands-Free Desk Stand Mode** (auto-snaps after a page flip settles) and **IP Webcam** (`/shot.jpg`).
-- **Booklet Session ID & Mix-Up Guard:** Pins Pages `1..6` to one student's `booklet_session_id` until **Booklet Completed** is clicked, detects accidental cover pages while a booklet is open, and provides a 1-tap **Split** action (`POST /api/booklets/{id}/split-last-page`) to move an accidentally attached page into a new booklet.
-- **Two-Layer Deduplication:** Perceptual 64-bit `dHash` blocks double-scanned pages, and normalized `Register No` checks prevent duplicate student entries within an exam.
-- **Mathematically Bounded Storage (~25× Smaller):** Resizes long edge to `1600px` and encodes adaptive WebP (`<= 200 KB/page`), shrinking a 100-booklet (600-page) batch from **~2.7 GB** down to **<= 108 MB**.
-- **Automated Retention & Grace-Period Daemon:** Purges raw images after `FINALIZED_VERIFY_DAYS` (or grants `+UNFINALIZED_GRACE_DAYS` with a dashboard warning before auto-generating the final `.xlsx`/`.csv` report and deleting photos).
+- **RAM-Only Phone Camera Capture (`/mobile`):** Full-screen `100dvh` zero-scroll camera UI that captures rear-camera stills onto an offscreen `<canvas>` in browser RAM and streams WebP blobs straight to FastAPI—zero photos saved to the phone gallery. Includes **Booklet / Q-Paper** mode toggle, **Hands-Free Desk Stand Mode**, and **IP Webcam** (`/shot.jpg`).
+- **Question Paper Rubric Cross-Check:** Scan or upload Hindi/English question paper pages once per exam; saved pages and extracted question max-marks appear directly in the Workbench **Question Paper** drawer.
+- **Booklet Session ID, Mix-Up & Subtotal Guards:** Pins Pages `1..12+` to one student's `booklet_session_id` until **Done** is tapped, detects accidental cover pages, ignores double-marked page-end subtotals (`//14`, `//09`), and provides a 1-tap **Split** action.
+- **Mathematically Bounded Storage (~25× Smaller):** Resizes long edge to `1600px` and encodes adaptive WebP (`<= 200 KB/page`), then auto-purges raw photos after finalization or grace expiry while keeping `.xlsx`/`.csv` reports and SQLite records.
 
 ---
 

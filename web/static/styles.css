@@ -852,7 +852,7 @@ tbody tr:last-child td { border-bottom: none; }
   font-weight: 600;
   flex: 1;
   min-width: 0;
-  max-width: 155px;
+  max-width: 125px;
   text-overflow: ellipsis;
   outline: none;
 }

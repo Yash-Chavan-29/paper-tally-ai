@@ -6,7 +6,9 @@
   <title>PaperTally — Exam Booklet Tallying</title>
   <script>
     (function () {
-      var saved = localStorage.getItem("pt_theme") || "dark";
+      var param = new URLSearchParams(location.search).get("theme");
+      var saved = (param === "light" || param === "dark") ? param : (localStorage.getItem("pt_theme") || "dark");
+      if (param === "light" || param === "dark") localStorage.setItem("pt_theme", param);
       document.documentElement.setAttribute("data-theme", saved);
     })();
   </script>
@@ -206,6 +208,10 @@
         <div class="summary-item">
           <span class="summary-k">Active Session</span>
           <span class="summary-v" id="stat-active" style="font-size:0.9rem;">Idle</span>
+        </div>
+        <div class="summary-item" id="qp-summary-item" style="display:none;">
+          <span class="summary-k">Question Paper</span>
+          <button id="qp-quick-open" class="btn btn-sm" type="button" style="padding:3px 9px; font-size:0.78rem;">View Rubric</button>
         </div>
       </div>
       <span class="tabular" style="font-size:0.8rem; color:var(--muted);" id="stat-storage">0 MB</span>

@@ -613,6 +613,16 @@ async function initDashboard() {
     const qpArea = document.getElementById("qp-preview-area");
     const qpThumbs = document.getElementById("qp-thumbs");
     const qpChips = document.getElementById("qp-rubric-chips");
+    const qpSummaryItem = document.getElementById("qp-summary-item");
+    const qpQuickOpen = document.getElementById("qp-quick-open");
+    if (qpQuickOpen && qpDrawer) {
+      qpQuickOpen.onclick = () => {
+        qpDrawer.classList.toggle("open");
+        if (qpDrawer.classList.contains("open")) {
+          qpDrawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      };
+    }
     if (qpStatus) {
       if (ex.question_paper_json) {
         try {
@@ -621,23 +631,26 @@ async function initDashboard() {
           const urls = parsed.page_urls || [];
           qpStatus.textContent = `${parsed.exam_title || "Question Paper"} — ${qs.length} questions (${parsed.total_marks || ex.max_marks} marks), ${urls.length} page(s) saved.`;
           if (qpBtn) qpBtn.textContent = `Question Paper (${qs.length || urls.length})`;
-          if (qpArea && (urls.length || qs.length)) {
+          if (qpSummaryItem) qpSummaryItem.style.display = "flex";
+          if (qpQuickOpen) qpQuickOpen.textContent = `View (${urls.length}p / ${qs.length}Q)`;
+          if (qpArea) {
             qpArea.style.display = "block";
             if (qpThumbs) {
-              qpThumbs.innerHTML = urls
-                .map((u, i) => `<a href="${u}" target="_blank" class="viewer-thumb-btn" title="Open Question Paper Page ${i + 1}"><img src="${u}" alt="QP ${i + 1}" /></a>`)
-                .join("");
+              qpThumbs.innerHTML = urls.length
+                ? urls.map((u, i) => `<a href="${u}" target="_blank" class="viewer-thumb-btn" title="Open Question Paper Page ${i + 1}"><img src="${u}" alt="QP ${i + 1}" /></a>`).join("")
+                : `<span style="font-size:0.78rem; color:var(--muted);">No saved images yet — re-scan in Mobile Q-Paper mode or upload below.</span>`;
             }
             if (qpChips) {
               qpChips.innerHTML = qs.length
                 ? qs.map((q) => `<span class="spec-pill tabular">${q.question_label}: ${q.max_marks}m</span>`).join("")
-                : `<span class="spec-pill">Pages saved — re-upload or scan to extract individual question marks</span>`;
+                : "";
             }
           }
         } catch (_) {}
       } else {
         qpStatus.textContent = "Upload question paper photos once (or scan via Mobile Q-Paper mode) to cross-check each question's max marks.";
         if (qpBtn) qpBtn.textContent = "Question Paper";
+        if (qpSummaryItem) qpSummaryItem.style.display = "none";
         if (qpArea) qpArea.style.display = "none";
       }
     }
