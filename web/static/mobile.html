@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PaperTally AI — Mobile Scanner</title>
+  <script>
+    (function () {
+      var saved = localStorage.getItem("pt_theme") || "dark";
+      document.documentElement.setAttribute("data-theme", saved);
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="mobile-shell">
+    <div class="mobile-header">
+      <div class="row" style="justify-content:space-between;">
+        <select id="exam-select" class="select" style="flex:1;"></select>
+        <button id="theme-toggle-btn" class="theme-toggle" type="button" title="Switch Dark / Light mode">
+          <span id="theme-icon"></span>
+          <span id="theme-label">Dark</span>
+        </button>
+        <a href="/" class="btn btn-sm">Workbench</a>
+      </div>
+      <div style="margin-top:9px; font-size:0.84rem; color:var(--ink-secondary); font-weight:500;" id="active-banner">
+        Ready — Snap Page 1 to start a booklet
+      </div>
+      <div class="page-pills" id="page-pills">
+        <div class="page-pill active">P1</div>
+        <div class="page-pill">P2</div>
+        <div class="page-pill">P3</div>
+        <div class="page-pill">P4</div>
+        <div class="page-pill">P5</div>
+        <div class="page-pill">P6</div>
+      </div>
+    </div>
+
+    <div class="viewfinder-wrap">
+      <video id="camera-video" autoplay playsinline muted></video>
+      <div class="guide-frame"></div>
+      <div id="camera-fallback" style="display:none; padding:22px; text-align:center; color:#f5f5f7;">
+        <p style="margin-bottom:12px; font-size:0.9rem;">
+          Live camera preview requires HTTPS. Use the camera capture button below for direct RAM-to-server upload:
+        </p>
+        <input type="file" id="fallback-file" accept="image/*" capture="environment" class="btn btn-primary btn-pill" />
+      </div>
+    </div>
+
+    <div class="mobile-controls">
+      <div id="status-toast" class="toast toast-info">Align Page 1 clearly inside the frame.</div>
+      <div class="thumb-strip" id="thumb-strip"></div>
+
+      <div class="row">
+        <button id="snap-btn" class="btn btn-primary btn-pill" style="flex:2; padding:13px; font-size:0.98rem;" type="button">
+          Snap Page
+        </button>
+        <button id="undo-btn" class="btn" style="flex:1; padding:13px;" type="button">
+          Undo
+        </button>
+        <button id="split-btn" class="btn" style="flex:1; padding:13px;" title="Move last page to a new student booklet" type="button">
+          Split
+        </button>
+      </div>
+
+      <label style="display:flex; align-items:center; gap:8px; font-size:0.83rem; color:var(--ink-secondary); cursor:pointer;">
+        <input type="checkbox" id="auto-snap-toggle" />
+        Hands-Free Desk Stand Mode (auto-snap after page flip settles)
+      </label>
+
+      <button id="complete-btn" class="btn btn-success btn-pill" style="width:100%; padding:13px; font-size:0.98rem;" disabled type="button">
+        Booklet Completed (Tally &amp; Next)
+      </button>
+    </div>
+  </div>
+
+  <!-- Guardrail Alert Modal -->
+  <div id="guard-modal" class="modal-backdrop">
+    <div class="modal" style="max-width:440px;">
+      <h3 id="guard-title" style="margin-top:0;">Attention Required</h3>
+      <p id="guard-msg" style="color:var(--ink-secondary);"></p>
+      <div class="row" id="guard-actions" style="justify-content:flex-end;"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    initThemeToggle();
+    initMobileScanner();
+  </script>
+</body>
+</html>

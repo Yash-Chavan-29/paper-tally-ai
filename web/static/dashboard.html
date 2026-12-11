@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PaperTally AI — Studio Grading &amp; Records</title>
+  <script>
+    (function () {
+      var saved = localStorage.getItem("pt_theme") || "dark";
+      document.documentElement.setAttribute("data-theme", saved);
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Navigation -->
+  <header class="topbar">
+    <div class="nav-left">
+      <a href="#overview" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" />
+          </svg>
+        </span>
+        <span>PaperTally</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#overview">Overview</a>
+        <a href="#capture-story">Capture</a>
+        <a href="#guard-story">Guard</a>
+        <a href="#storage-story">Storage</a>
+        <a href="#workbench">Workbench</a>
+      </nav>
+    </div>
+
+    <div class="row">
+      <button id="theme-toggle-btn" class="theme-toggle" type="button" title="Switch Dark / Light mode">
+        <span id="theme-icon"></span>
+        <span id="theme-label">Dark</span>
+      </button>
+      <a href="/mobile" class="btn btn-sm" target="_blank">Mobile UI</a>
+      <button id="qr-connect-btn" class="btn btn-primary btn-pill btn-sm" type="button">Open Scanner</button>
+    </div>
+  </header>
+
+  <!-- Hero Showcase -->
+  <section id="overview" class="hero-section">
+    <div class="hero-inner">
+      <div class="hero-eyebrow">
+        <span>PaperTally</span>
+      </div>
+      <h1 class="hero-title">Exam tallying, without the <span class="serif-accent">manual</span> count.</h1>
+      <p class="hero-subtitle">
+        Capture 4 to 6 pages straight to your laptop, lock each student's booklet, verify red-pen marks side by side, and export to Excel.
+      </p>
+      <div class="hero-ctas">
+        <a href="#workbench" class="btn btn-primary btn-pill">Open Workbench</a>
+        <button id="hero-qr-btn" class="btn btn-pill" type="button">Pair Phone Camera (QR)</button>
+      </div>
+
+      <div class="hero-stage">
+        <div class="hero-stage-inner">
+          <img
+            src="/static/assets/hero_studio.png"
+            alt="Overhead desk setup scanning a 4-page exam booklet"
+            onerror="this.style.display='none';"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Chapter Strip -->
+  <div class="chapter-strip reveal">
+    <span>Three automated stages, zero manual counting</span>
+    <div class="chapter-links">
+      <a href="#capture-story">01 Capture ↓</a>
+      <a href="#guard-story">02 Guard ↓</a>
+      <a href="#storage-story">03 Storage ↓</a>
+    </div>
+  </div>
+
+  <!-- 01 Capture -->
+  <section id="capture-story" class="story-band reveal">
+    <div class="feature-split">
+      <div>
+        <div class="story-index tabular">01 / CAPTURE</div>
+        <h2 class="story-heading">Direct to server <span class="serif-accent">RAM.</span></h2>
+        <p class="story-copy" style="margin-top:12px;">
+          Every photo streams straight to your laptop.
+          <span>Nothing is saved to your phone gallery. Blurry frames are caught immediately, and each sheet compresses to roughly 132 KB.</span>
+        </p>
+
+        <div class="spec-list">
+          <div class="spec-item">
+            <div class="spec-item-k">Phone Storage</div>
+            <div class="spec-item-v tabular">0 Bytes</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-item-k">Resolution</div>
+            <div class="spec-item-v tabular">1600px WebP</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-item-k">Focus Gate</div>
+            <div class="spec-item-v">Laplacian Check</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <a href="/mobile" target="_blank" class="btn btn-primary btn-sm">Open Mobile Scanner</a>
+          <a href="#workbench" class="btn btn-sm">Use IP Webcam</a>
+        </div>
+      </div>
+
+      <div class="feature-visual">
+        <div class="editorial-media">
+          <div class="editorial-media-inner">
+            <img
+              src="/static/assets/detail_stack.png"
+              alt="Aligned stack of 4-page university answer booklets"
+              onerror="this.closest('.editorial-media').style.display='none';"
+            />
+          </div>
+          <div class="media-caption-bar">
+            <span>4–6 Page Booklet Batch</span>
+            <span class="tabular">P1 → P6 Session Lock</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 Verify -->
+  <section id="guard-story" class="story-band reveal">
+    <div class="feature-split flipped">
+      <div>
+        <div class="story-index tabular">02 / VERIFY</div>
+        <h2 class="story-heading">One student, <span class="serif-accent">never</span> mixed.</h2>
+        <p class="story-copy" style="margin-top:12px;">
+          Duplicate pages and repeated register numbers are blocked on upload.
+          <span>Cover-page detection warns if you forget to close a booklet before starting the next, and crossed-out marks are ignored automatically.</span>
+        </p>
+
+        <div class="tally-sample-card">
+          <div class="row" style="justify-content:space-between;">
+            <span class="tabular" style="font-size:0.82rem; font-weight:600;">REG 21048 · 4 Pages</span>
+            <span class="badge badge-ok">Total: 9.5</span>
+          </div>
+          <div class="tally-chip-row">
+            <span class="tally-chip">Q1: 4.0</span>
+            <span class="tally-chip">Q2: 3.0</span>
+            <span class="tally-chip">Q3: 2.5</span>
+            <span class="tally-chip">dHash: Unique</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="feature-visual">
+        <div class="editorial-media">
+          <div class="editorial-media-inner">
+            <img
+              src="/static/assets/detail_marks.png"
+              alt="Close-up of red-pen handwritten marks on a graded exam margin"
+              onerror="this.closest('.editorial-media').style.display='none';"
+            />
+          </div>
+          <div class="media-caption-bar">
+            <span>Red-Ink Margin Extraction</span>
+            <span class="tabular">Temp 0.0 · JSON Schema</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 Storage -->
+  <section id="storage-story" class="story-band reveal">
+    <div class="feature-split">
+      <div>
+        <div class="story-index tabular">03 / STORAGE</div>
+        <h2 class="story-heading">96% smaller, <span class="serif-accent">auto-purged.</span></h2>
+        <p class="story-copy" style="margin-top:12px;">
+          Keep full-clarity WebP pages while reviewing.
+          <span>Once your Excel report is finalized—or after a 7-day grace window—photos are automatically deleted while permanent records stay intact.</span>
+        </p>
+
+        <div class="timeline-rail">
+          <div class="timeline-node">
+            <div class="timeline-node-title">Day 0–14 · Active Verification</div>
+            <div class="timeline-node-desc">Zoomable 1600px WebP pages (~84 MB per 100 booklets).</div>
+          </div>
+          <div class="timeline-node">
+            <div class="timeline-node-title">Finalized · Scheduled Purge</div>
+            <div class="timeline-node-desc">Deletes scan folder after verification window; keeps .xlsx &amp; SQLite.</div>
+          </div>
+          <div class="timeline-node">
+            <div class="timeline-node-title">Unfinalized · +7d Grace Period</div>
+            <div class="timeline-node-desc">Warns on dashboard, then auto-exports report &amp; clears photos.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="feature-visual">
+        <div class="motion-panel" style="display:flex; flex-direction:column; gap:18px;">
+          <div class="row" style="justify-content:space-between;">
+            <strong style="font-size:0.9rem;">Batch Footprint Estimator</strong>
+            <span class="badge badge-open tabular" id="calc-save-pill">25× Smaller</span>
+          </div>
+          <label class="field-label">
+            <span>Booklets in Batch: <strong id="calc-booklets-val" class="tabular">100</strong> papers</span>
+            <input id="calc-booklets" class="range-input" type="range" min="20" max="150" value="100" />
+          </label>
+          <label class="field-label">
+            <span>Pages per Booklet: <strong id="calc-pages-val" class="tabular">6</strong> pages</span>
+            <input id="calc-pages" class="range-input" type="range" min="4" max="6" value="6" />
+          </label>
+          <div style="border-top:1px solid var(--border); padding-top:14px; display:flex; flex-direction:column; gap:10px;">
+            <div class="row" style="justify-content:space-between;">
+              <span style="font-size:0.82rem; color:var(--muted);">Raw 12MP Phone Photos</span>
+              <strong id="calc-raw-out" class="tabular">2.70 GB</strong>
+            </div>
+            <div class="progress-track"><div class="progress-fill" style="width:100%; opacity:0.3;"></div></div>
+            <div class="row" style="justify-content:space-between;">
+              <span style="font-size:0.82rem; color:var(--muted);">PaperTally Active WebP (~140 KB/page)</span>
+              <strong id="calc-comp-out" class="tabular" style="color:var(--success);">84.0 MB</strong>
+            </div>
+            <div class="progress-track"><div class="progress-fill success" id="calc-comp-bar" style="width:4%;"></div></div>
+            <div style="font-size:0.78rem; color:var(--muted);" id="calc-save-note">Saves 96.9% local storage, purged automatically after finalization.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIVE TEACHER WORKBENCH -->
+  <main id="workbench" class="container">
+    <div class="workbench-header">
+      <div>
+        <div class="row" style="margin-bottom:4px;">
+          <h2 class="section-title">Live Grading Workbench</h2>
+          <span class="badge badge-open" id="exam-status-badge">ACTIVE</span>
+        </div>
+        <div class="section-subtitle">Select an exam batch, verify flagged marks side-by-side, and export to Excel.</div>
+      </div>
+
+      <div class="row">
+        <select id="exam-select" class="select"></select>
+        <button id="new-exam-btn" class="btn" type="button">+ New Exam</button>
+        <a id="export-xlsx-btn" href="#" class="btn">Excel (.xlsx)</a>
+        <a id="export-csv-btn" href="#" class="btn">CSV</a>
+        <button id="print-btn" class="btn" type="button">Print</button>
+        <button id="finalize-btn" class="btn btn-success" type="button">Finalize Batch</button>
+      </div>
+    </div>
+
+    <div id="retention-alerts"></div>
+
+    <!-- KPI & Class Analytics Strip -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Booklets Tallied</div>
+        <div class="stat-value" id="stat-booklets">0</div>
+        <div class="stat-sub">Completed student records</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Needs Review</div>
+        <div class="stat-value" id="stat-flagged" style="color:var(--warn);">0</div>
+        <div class="stat-sub">Discrepancies or duplicates</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Server Image Storage</div>
+        <div class="stat-value" id="stat-storage">0 MB</div>
+        <div class="progress-track"><div class="progress-fill" id="storage-bar" style="width:0%;"></div></div>
+        <div class="stat-sub" id="storage-sub">0% of 108 MB batch budget</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Class Avg / Highest</div>
+        <div class="stat-value" id="stat-avg">0 / 0</div>
+        <div class="stat-sub">Auto-computed from tallies</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Pass Rate (&ge;40%)</div>
+        <div class="stat-value" id="stat-pass">0%</div>
+        <div class="progress-track"><div class="progress-fill success" id="pass-bar" style="width:0%;"></div></div>
+        <div class="stat-sub" id="stat-active">Session: Idle</div>
+      </div>
+    </section>
+
+    <!-- Optional IP Webcam Bridge (Sentinal-AI Style) -->
+    <section class="card no-print">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong style="font-size:0.92rem;">Hands-Free IP Webcam Bridge</strong>
+          <div style="font-size:0.8rem; color:var(--muted);">
+            Pulls full-res <code>/shot.jpg</code> straight into server RAM over LAN HTTP (zero phone storage).
+          </div>
+        </div>
+        <div class="row">
+          <input id="ipcam-url" class="input" placeholder="192.168.1.50:8080" style="width:200px;" />
+          <button id="ipcam-snap-btn" class="btn btn-primary" type="button">Snap Page</button>
+          <button id="ipcam-complete-btn" class="btn btn-success" type="button">Booklet Completed</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Records Table -->
+    <section class="card">
+      <div class="row no-print" style="justify-content:space-between; margin-bottom:14px;">
+        <div class="segmented" role="tablist">
+          <button class="seg-btn filter-btn active" data-filter="ALL" type="button">All</button>
+          <button class="seg-btn filter-btn" data-filter="FLAGGED" type="button">Needs Review</button>
+          <button class="seg-btn filter-btn" data-filter="COMPLETE" type="button">Verified</button>
+        </div>
+        <div class="row">
+          <select id="sort-select" class="select">
+            <option value="newest">Sort: Newest</option>
+            <option value="reg">Sort: Register No</option>
+            <option value="high">Sort: Highest Score</option>
+            <option value="low">Sort: Lowest Score</option>
+            <option value="flagged">Sort: Flagged First</option>
+          </select>
+          <input id="search-input" class="input" placeholder="Search Register No. or Name (/)" style="width:240px;" />
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Preview</th>
+              <th>Register No</th>
+              <th>Student Name</th>
+              <th>Pages</th>
+              <th>Question Breakdown</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th class="no-print">Action</th>
+            </tr>
+          </thead>
+          <tbody id="booklets-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <!-- QR Code Phone Connect Modal -->
+  <div id="qr-modal" class="modal-backdrop">
+    <div class="modal" style="max-width:420px; text-align:center;">
+      <div class="row" style="justify-content:space-between; margin-bottom:12px;">
+        <h3 style="margin:0;">Scan on Phone Camera</h3>
+        <button id="close-qr-btn" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <div id="qr-container" class="qr-box"></div>
+      <p id="qr-url-label" style="word-break:break-all; font-size:0.84rem; color:var(--ink-secondary); margin:12px 0;"></p>
+      <div id="qr-https-note" style="font-size:0.82rem;"></div>
+    </div>
+  </div>
+
+  <!-- New Exam Modal -->
+  <div id="new-exam-modal" class="modal-backdrop">
+    <div class="modal" style="max-width:440px;">
+      <h3 style="margin-top:0;">Create New Exam Batch</h3>
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <label class="field-label">Exam Name
+          <input id="new-exam-name" class="input" placeholder="e.g. Internal Assessment 2" />
+        </label>
+        <label class="field-label">Subject
+          <input id="new-exam-subject" class="input" placeholder="e.g. Data Structures" />
+        </label>
+        <label class="field-label">Maximum Marks
+          <input id="new-exam-max" class="input" type="number" value="50" />
+        </label>
+        <div class="row" style="justify-content:flex-end; margin-top:6px;">
+          <button id="cancel-exam-btn" class="btn" type="button">Cancel</button>
+          <button id="save-exam-btn" class="btn btn-primary" type="button">Create Exam</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1-Tap Booklet Verification Studio Modal -->
+  <div id="review-modal" class="modal-backdrop">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between; margin-bottom:14px;">
+        <div>
+          <strong style="font-size:1.05rem;">Booklet Verification Studio</strong>
+          <span id="rev-id" style="color:var(--muted); font-size:0.84rem; margin-left:8px;"></span>
+        </div>
+        <button id="close-review-btn" class="btn btn-sm" type="button">Close (Esc)</button>
+      </div>
+      <div class="review-grid">
+        <div class="viewer-stage">
+          <div class="row" style="justify-content:space-between;">
+            <span style="font-size:0.8rem; color:var(--muted);" id="rev-page-caption">Click image to zoom 1.75×</span>
+            <button id="rev-zoom-btn" class="btn btn-sm" type="button">Toggle Zoom</button>
+          </div>
+          <div class="viewer-main">
+            <img id="rev-main-img" src="" alt="Booklet Page Preview" />
+          </div>
+          <div class="viewer-thumbs" id="rev-pages"></div>
+        </div>
+
+        <div class="inspector-panel">
+          <div id="rev-warning" class="banner-warn" style="display:none; margin:0;"></div>
+          <label class="field-label">Register No
+            <input id="rev-reg" class="input" />
+          </label>
+          <label class="field-label">Student Name
+            <input id="rev-name" class="input" />
+          </label>
+          <div>
+            <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+              <span style="font-size:0.82rem; font-weight:600;">Question Marks</span>
+              <button id="add-q-btn" class="btn btn-sm" type="button">+ Add Q</button>
+            </div>
+            <div id="rev-questions" style="display:flex; flex-direction:column; gap:6px;"></div>
+          </div>
+          <div style="font-size:1.25rem; font-weight:700; padding-top:8px; border-top:1px solid var(--border);" class="tabular">
+            Total: <span id="rev-total">0</span>
+          </div>
+          <div class="row" style="justify-content:space-between; margin-top:6px;">
+            <div class="row">
+              <button id="rev-delete-btn" class="btn btn-danger btn-sm" type="button">Delete</button>
+              <button id="rev-retally-btn" class="btn btn-sm" type="button">Re-run AI</button>
+            </div>
+            <button id="rev-save-btn" class="btn btn-success" type="button">Save &amp; Verify</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    initThemeToggle();
+    initStoryShowcase();
+    initDashboard();
+  </script>
+</body>
+</html>
