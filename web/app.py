@@ -257,19 +257,31 @@ async def get_exam_state(exam_id: str):
 
 @app.post("/api/exams/{exam_id}/question-paper")
 async def upload_question_paper(exam_id: str, files: List[UploadFile] = File(...)):
-    """Upload Hindi/English question paper pages to extract max-marks rubric for cross-checking."""
+    """Upload Hindi/English question paper pages, save WebP copies, and extract rubric."""
     exam = db.get_exam(exam_id)
     if not exam:
         raise HTTPException(status_code=404, detail="Exam not found")
+
+    qp_dir = SCANS_DIR / exam_id / "question_paper"
+    if qp_dir.exists():
+        shutil.rmtree(qp_dir, ignore_errors=True)
+    qp_dir.mkdir(parents=True, exist_ok=True)
+
     page_blobs: List[bytes] = []
-    for f in files:
+    page_urls: List[str] = []
+    for idx, f in enumerate(files, start=1):
         raw = await f.read()
         if raw:
             prep = prepare_page_image(raw)
+            out_path = qp_dir / f"qp_{idx:02d}.webp"
+            out_path.write_bytes(prep.webp_bytes)
             page_blobs.append(prep.webp_bytes)
+            page_urls.append(f"/scans/{exam_id}/question_paper/{out_path.name}")
     if not page_blobs:
         raise HTTPException(status_code=400, detail="No valid question paper images uploaded")
+
     rubric = extract_question_paper_rubric(page_blobs)
+    rubric["page_urls"] = page_urls
     updated = db.save_question_paper(exam_id, rubric)
     await hub.broadcast("exam_updated", updated or {})
     return {"exam": updated, "rubric": rubric}

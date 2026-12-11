@@ -173,8 +173,11 @@ def extract_question_paper_rubric(
         raise ValueError("GEMINI_API_KEY not configured")
 
     prompt = (
-        "Read this Hindi / English question paper and extract every main question / sub-question and its maximum marks. "
-        "Convert any Devanagari numerals (१, २, ५) to standard numbers. Return clean labels like Q1, Q2, Q16, Q17."
+        "Read this Hindi / English question paper (such as PUC / University exam paper) and extract EVERY question or sub-section with its maximum marks.\n"
+        "Rules:\n"
+        "1. If marks are written per section like '6x1=6' or '1-6 (1 mark each)' or '3x3=9', list each question (Q1..Q6: 1 mark each, or section 'Q1-Q6': 6 marks) clearly in `questions`.\n"
+        "2. Convert any Devanagari numerals (१, २, ५) to standard numbers.\n"
+        "3. Never return an empty `questions` list if questions/sections are visible on the paper."
     )
     parts: List[Dict[str, Any]] = [{"text": prompt}]
     for idx, img_bytes in enumerate(page_images, start=1):
