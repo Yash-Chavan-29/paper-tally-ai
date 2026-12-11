@@ -31,23 +31,16 @@ function initThemeToggle() {
  * SCROLL PROGRESS, REVEAL MOTIONS & INTERACTIVE SHOWCASE
  * ============================================================================ */
 function initStoryShowcase() {
-  // Quiet scroll-reveal transitions
-  const reveals = document.querySelectorAll(".reveal");
-  if ("IntersectionObserver" in window) {
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("in-view");
-          }
-        });
-      },
-      { threshold: 0.1 }
-    );
-    reveals.forEach((el) => io.observe(el));
-  } else {
-    reveals.forEach((el) => el.classList.add("in-view"));
-  }
+  // Showcase tab switcher (01 Capture | 02 Verify | 03 Storage)
+  const tabs = document.querySelectorAll(".showcase-tab");
+  const panes = document.querySelectorAll(".showcase-pane");
+  tabs.forEach((tab) => {
+    tab.onclick = () => {
+      const targetId = tab.dataset.pane;
+      tabs.forEach((t) => t.classList.toggle("active", t === tab));
+      panes.forEach((p) => p.classList.toggle("active", p.id === targetId));
+    };
+  });
 
   // Interactive Batch Storage Calculator
   const bSlider = document.getElementById("calc-booklets");
@@ -447,7 +440,6 @@ async function initDashboard() {
   const storageSub = document.getElementById("storage-sub");
   const statAvg = document.getElementById("stat-avg");
   const statPass = document.getElementById("stat-pass");
-  const passBar = document.getElementById("pass-bar");
   const statActive = document.getElementById("stat-active");
   const tbody = document.getElementById("booklets-tbody");
   const exportXlsxBtn = document.getElementById("export-xlsx-btn");
@@ -455,6 +447,28 @@ async function initDashboard() {
   const finalizeBtn = document.getElementById("finalize-btn");
   const searchInput = document.getElementById("search-input");
   const sortSelect = document.getElementById("sort-select");
+
+  // Progressive disclosure toggles (Stats drawer, IP Webcam drawer, Actions dropdown)
+  const statsBtn = document.getElementById("toggle-stats-btn");
+  const statsDrawer = document.getElementById("stats-drawer");
+  const ipcamBtn = document.getElementById("toggle-ipcam-btn");
+  const ipcamDrawer = document.getElementById("ipcam-drawer");
+  const actionsBtn = document.getElementById("actions-menu-btn");
+  const actionsMenu = document.getElementById("actions-menu");
+
+  if (statsBtn && statsDrawer) {
+    statsBtn.onclick = () => statsDrawer.classList.toggle("open");
+  }
+  if (ipcamBtn && ipcamDrawer) {
+    ipcamBtn.onclick = () => ipcamDrawer.classList.toggle("open");
+  }
+  if (actionsBtn && actionsMenu) {
+    actionsBtn.onclick = (e) => {
+      e.stopPropagation();
+      actionsMenu.classList.toggle("open");
+    };
+    document.addEventListener("click", () => actionsMenu.classList.remove("open"));
+  }
 
   let currentExamId = null;
   let allBooklets = [];
@@ -500,10 +514,9 @@ async function initDashboard() {
     storageSub.textContent = `${budgetPct.toFixed(1)}% of 108 MB batch budget`;
     statAvg.textContent = `${an.avg_score} / ${an.highest_score}`;
     statPass.textContent = `${an.pass_percent}%`;
-    passBar.style.width = `${Math.min(100, an.pass_percent)}%`;
     statActive.textContent = state.open_booklet
-      ? `Active: ${state.open_booklet.register_no || state.open_booklet.id} (${state.open_booklet.page_count}p)`
-      : "Session: Idle";
+      ? `${state.open_booklet.register_no || state.open_booklet.id} (${state.open_booklet.page_count}p)`
+      : "Idle";
 
     renderTable();
   }
