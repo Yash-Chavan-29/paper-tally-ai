@@ -391,7 +391,7 @@ async function initMobileScanner() {
       throw new Error("HTTPS required for getUserMedia");
     }
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+      video: { facingMode: "environment", width: { ideal: 1440 }, height: { ideal: 1920 } },
       audio: false,
     });
     videoEl.srcObject = stream;

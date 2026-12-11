@@ -868,9 +868,9 @@ tbody tr:last-child td { border-bottom: none; }
   overflow: hidden;
 }
 
-.viewfinder-wrap video { width: 100%; height: 100%; object-fit: cover; }
+.viewfinder-wrap video { width: 100%; height: 100%; object-fit: contain; }
 
-.reticle { position: absolute; inset: 12% 8%; pointer-events: none; }
+.reticle { position: absolute; inset: 4% 4%; pointer-events: none; }
 .reticle span { position: absolute; width: 22px; height: 22px; border-color: rgba(255, 255, 255, 0.65); border-style: solid; border-width: 0; }
 .reticle .tl { top: 0; left: 0; border-top-width: 2.5px; border-left-width: 2.5px; border-top-left-radius: 8px; }
 .reticle .tr { top: 0; right: 0; border-top-width: 2.5px; border-right-width: 2.5px; border-top-right-radius: 8px; }
