@@ -105,9 +105,9 @@ app.mount("/scans", StaticFiles(directory=str(SCANS_DIR)), name="scans")
 # ------------------------------------------------------------------
 class CreateExamRequest(BaseModel):
     name: str
-    subject: str = ""
-    max_marks: float = 50.0
-    expected_pages: int = 4
+    subject: str = "Hindi"
+    max_marks: float = 80.0
+    expected_pages: int = 10
 
 
 class StartBookletRequest(BaseModel):

@@ -54,8 +54,8 @@ class Database:
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     subject TEXT DEFAULT '',
-                    max_marks REAL NOT NULL DEFAULT 50.0,
-                    expected_pages INTEGER NOT NULL DEFAULT 4,
+                    max_marks REAL NOT NULL DEFAULT 80.0,
+                    expected_pages INTEGER NOT NULL DEFAULT 10,
                     status TEXT NOT NULL DEFAULT 'ACTIVE',
                     created_at TEXT NOT NULL,
                     finalized_at TEXT,
@@ -119,8 +119,8 @@ class Database:
     def create_exam(
         self,
         name: str,
-        subject: str = "",
-        max_marks: float = 50.0,
+        subject: str = "Hindi",
+        max_marks: float = 80.0,
         expected_pages: int = DEFAULT_EXPECTED_PAGES,
     ) -> Dict[str, Any]:
         exam_id = f"EXM-{uuid.uuid4().hex[:8].upper()}"
@@ -164,7 +164,7 @@ class Database:
                 return ex
         if exams:
             return exams[0]
-        return self.create_exam(name="Internal Assessment 1", subject="General", max_marks=50.0)
+        return self.create_exam(name="Hindi Exam — 80 Marks", subject="Hindi", max_marks=80.0)
 
     def finalize_exam(self, exam_id: str, report_path: Optional[str] = None) -> Optional[Dict[str, Any]]:
         now = utc_now_iso()

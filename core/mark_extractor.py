@@ -70,7 +70,7 @@ def _call_gemini_rest(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=45) as resp:
+    with urllib.request.urlopen(req, timeout=90) as resp:
         data = json.loads(resp.read().decode("utf-8"))
 
     candidates = data.get("candidates") or []
@@ -134,10 +134,10 @@ def inspect_page_identity(
         )
 
     prompt = (
-        "Inspect this exam answer booklet page. "
+        "Inspect this Hindi / English exam answer booklet page. "
         "1) Set is_cover_page=true ONLY if this page is a front/cover sheet with printed student metadata fields "
-        "(like Name, Register No, USN, Roll No, Subject, or front marks grid). "
-        "2) If a Register No / USN and Student Name are written, extract them cleanly."
+        "(like Name/नाम, Register No/USN/अनुक्रमांक, Subject/विषय, or front marks grid). "
+        "2) If a Register No / USN and Student Name (in Hindi Devanagari or English) are written, extract them cleanly."
     )
     parts = [{"text": prompt}, _inline_image_part(webp_bytes)]
     schema = _clean_schema_for_gemini(PageIdentityCheck)
@@ -153,7 +153,7 @@ def inspect_page_identity(
 
 def extract_booklet_marks(
     page_paths: List[Path],
-    exam_max_marks: float = 50.0,
+    exam_max_marks: float = 80.0,
     fallback_register_no: str = "",
     fallback_student_name: str = "",
     api_key: Optional[str] = None,
@@ -173,10 +173,10 @@ def extract_booklet_marks(
         }
 
     prompt = (
-        f"You are tallying a graded student exam answer booklet consisting of {len(page_paths)} sequential pages.\n"
+        f"You are tallying a graded Hindi/English student exam answer booklet consisting of {len(page_paths)} sequential pages (max {exam_max_marks} marks).\n"
         "Rules:\n"
-        "1. Extract the student's Register Number / USN (alphanumeric) and Name from Page 1.\n"
-        "2. Extract every final awarded question mark (typically written in red pen in margins, headers, or front marks table).\n"
+        "1. Extract the student's Register Number / USN / Roll No (alphanumeric) and Name (preserve Hindi Devanagari or English script cleanly) from Page 1.\n"
+        "2. Extract every final awarded question mark (typically written in red pen in margins, headers, or front marks table; convert any Devanagari numerals like १, २, ५ to standard decimal numbers).\n"
         "3. If a mark is crossed out / struck through and replaced nearby, IGNORE the crossed-out value and record only the final mark.\n"
         "4. Do NOT double-count a front-page summary table AND the individual inside-page marks for the same question; deduplicate by question label.\n"
         "5. If the teacher wrote a grand total on the front sheet, put it in written_total; otherwise leave written_total null.\n"

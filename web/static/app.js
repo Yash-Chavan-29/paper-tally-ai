@@ -160,13 +160,12 @@ async function initMobileScanner() {
       completeBtn.disabled = false;
     }
 
-    const pills = pagePills.querySelectorAll(".page-pill");
-    pills.forEach((pill, idx) => {
+    const totalSlots = Math.max(12, count + 1);
+    pagePills.innerHTML = Array.from({ length: totalSlots }, (_, idx) => {
       const n = idx + 1;
-      pill.className = "page-pill";
-      if (n <= count) pill.classList.add("done");
-      else if (n === count + 1) pill.classList.add("active");
-    });
+      const cls = n <= count ? "done" : n === count + 1 ? "active" : "";
+      return `<div class="page-pill ${cls}">P${n}</div>`;
+    }).join("");
 
     thumbStrip.innerHTML = "";
     if (currentBooklet && currentBooklet.pages) {
@@ -504,14 +503,14 @@ async function initDashboard() {
       0
     );
     const usedMb = totalBytes / (1024 * 1024);
-    const budgetPct = Math.min(100, (usedMb / 108.0) * 100);
+    const budgetPct = Math.min(100, (usedMb / 168.0) * 100);
 
     const an = state.analytics || { avg_score: 0, highest_score: 0, pass_percent: 0 };
     statBooklets.textContent = String(finished.length);
     statFlagged.textContent = String(flagged.length);
     statStorage.textContent = `${usedMb.toFixed(2)} MB`;
     storageBar.style.width = `${budgetPct.toFixed(1)}%`;
-    storageSub.textContent = `${budgetPct.toFixed(1)}% of 108 MB batch budget`;
+    storageSub.textContent = `${budgetPct.toFixed(1)}% of 168 MB batch budget`;
     statAvg.textContent = `${an.avg_score} / ${an.highest_score}`;
     statPass.textContent = `${an.pass_percent}%`;
     statActive.textContent = state.open_booklet
@@ -756,7 +755,7 @@ async function initDashboard() {
   document.getElementById("save-exam-btn").onclick = async () => {
     const name = document.getElementById("new-exam-name").value.trim() || "New Exam";
     const subject = document.getElementById("new-exam-subject").value.trim();
-    const maxMarks = parseFloat(document.getElementById("new-exam-max").value) || 50;
+    const maxMarks = parseFloat(document.getElementById("new-exam-max").value) || 80;
     const created = await apiJson("/api/exams", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -10,7 +10,7 @@
       document.documentElement.setAttribute("data-theme", saved);
     })();
   </script>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
 </head>
 <body>
   <!-- Quiet Navigation -->
@@ -44,7 +44,7 @@
   <section id="overview" class="hero-section">
     <h1 class="hero-title">Exam tallying, without the <span class="serif-accent">manual</span> count.</h1>
     <p class="hero-subtitle">
-      Capture 4 to 6 pages straight to your laptop, verify flagged marks side by side, and export clean Excel sheets.
+      Capture 8 to 12 pages straight to your laptop, verify flagged marks side by side, and export clean Excel sheets.
     </p>
     <div class="hero-ctas">
       <a href="#workbench" class="btn btn-primary btn-pill">Open Workbench</a>
@@ -100,7 +100,7 @@
         <div class="story-index tabular">02</div>
         <h2 class="story-heading">One student, <span class="serif-accent">never</span> mixed.</h2>
         <p class="story-copy">
-          Booklet sessions lock Pages 1–6 to one Register Number. Duplicate scans and accidental new cover pages are caught immediately, while crossed-out marks are ignored.
+          Booklet sessions lock Pages 1–12+ to one Register Number. Duplicate scans and accidental new cover pages are caught immediately, while crossed-out marks are ignored.
         </p>
         <div class="spec-row">
           <span class="spec-pill">dHash Duplicate Lock</span>
@@ -140,8 +140,8 @@
             <input id="calc-booklets" class="range-input" type="range" min="20" max="150" value="100" />
           </label>
           <label class="field-label">
-            <span>Pages / Booklet: <strong id="calc-pages-val" class="tabular">6</strong></span>
-            <input id="calc-pages" class="range-input" type="range" min="4" max="6" value="6" />
+            <span>Pages / Booklet: <strong id="calc-pages-val" class="tabular">10</strong></span>
+            <input id="calc-pages" class="range-input" type="range" min="4" max="16" value="10" />
           </label>
           <div style="border-top:1px solid var(--border); padding-top:12px; display:flex; flex-direction:column; gap:8px;">
             <div class="row" style="justify-content:space-between; font-size:0.84rem;">
@@ -303,13 +303,13 @@
       <h3 style="margin-top:0;">New Exam Batch</h3>
       <div style="display:flex; flex-direction:column; gap:12px;">
         <label class="field-label">Exam Name
-          <input id="new-exam-name" class="input" placeholder="e.g. Internal Assessment 2" />
+          <input id="new-exam-name" class="input" placeholder="e.g. Hindi Annual Exam" />
         </label>
         <label class="field-label">Subject
-          <input id="new-exam-subject" class="input" placeholder="e.g. Data Structures" />
+          <input id="new-exam-subject" class="input" value="Hindi" placeholder="e.g. Hindi" />
         </label>
         <label class="field-label">Maximum Marks
-          <input id="new-exam-max" class="input" type="number" value="50" />
+          <input id="new-exam-max" class="input" type="number" value="80" />
         </label>
         <div class="row" style="justify-content:flex-end; margin-top:6px;">
           <button id="cancel-exam-btn" class="btn" type="button">Cancel</button>
@@ -371,7 +371,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2"></script>
   <script>
     initThemeToggle();
     initStoryShowcase();

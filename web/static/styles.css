@@ -805,7 +805,7 @@ tbody tr:last-child td { border-bottom: none; }
 .viewfinder-wrap { position: relative; flex: 1; background: #050506; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 320px; }
 .viewfinder-wrap video { width: 100%; height: 100%; object-fit: cover; }
 .guide-frame { position: absolute; inset: 7%; border: 1.5px dashed rgba(255, 255, 255, 0.45); border-radius: 14px; pointer-events: none; }
-.page-pills { display: flex; gap: 6px; margin-top: 10px; }
+.page-pills { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 10px; }
 .page-pill { flex: 1; text-align: center; padding: 5px 0; border-radius: 7px; font-size: 0.76rem; font-weight: 600; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
 .page-pill.done { background: var(--success-bg); color: var(--success); border-color: var(--success-border); }
 .page-pill.active { background: var(--cta-bg); color: var(--cta-ink); border-color: var(--cta-bg); }

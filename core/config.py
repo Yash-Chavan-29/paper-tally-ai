@@ -47,9 +47,9 @@ TARGET_MAX_PAGE_BYTES = int(os.getenv("TARGET_MAX_PAGE_BYTES", str(200 * 1024)))
 BLUR_VARIANCE_THRESHOLD = float(os.getenv("BLUR_VARIANCE_THRESHOLD", "40.0"))
 DHASH_MAX_DISTANCE = int(os.getenv("DHASH_MAX_DISTANCE", "8"))
 
-# Booklet defaults
-DEFAULT_EXPECTED_PAGES = int(os.getenv("DEFAULT_EXPECTED_PAGES", "4"))
-MAX_BOOKLET_PAGES_WARN = int(os.getenv("MAX_BOOKLET_PAGES_WARN", "6"))
+# Booklet defaults (Hindi 80-mark booklets: typically 8-12 pages)
+DEFAULT_EXPECTED_PAGES = int(os.getenv("DEFAULT_EXPECTED_PAGES", "10"))
+MAX_BOOKLET_PAGES_WARN = int(os.getenv("MAX_BOOKLET_PAGES_WARN", "16"))
 
 # Retention lifecycle (days)
 FINALIZED_VERIFY_DAYS = int(os.getenv("FINALIZED_VERIFY_DAYS", "14"))

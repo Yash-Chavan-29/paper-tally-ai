@@ -10,7 +10,7 @@
       document.documentElement.setAttribute("data-theme", saved);
     })();
   </script>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
 </head>
 <body>
   <div class="mobile-shell">
@@ -26,14 +26,7 @@
       <div style="margin-top:9px; font-size:0.84rem; color:var(--ink-secondary); font-weight:500;" id="active-banner">
         Ready — Snap Page 1 to start a booklet
       </div>
-      <div class="page-pills" id="page-pills">
-        <div class="page-pill active">P1</div>
-        <div class="page-pill">P2</div>
-        <div class="page-pill">P3</div>
-        <div class="page-pill">P4</div>
-        <div class="page-pill">P5</div>
-        <div class="page-pill">P6</div>
-      </div>
+      <div class="page-pills" id="page-pills"></div>
     </div>
 
     <div class="viewfinder-wrap">
@@ -83,7 +76,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2"></script>
   <script>
     initThemeToggle();
     initMobileScanner();
