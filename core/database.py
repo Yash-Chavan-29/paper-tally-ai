@@ -62,7 +62,8 @@ class Database:
                     purge_at TEXT,
                     grace_extended INTEGER NOT NULL DEFAULT 0,
                     photos_purged INTEGER NOT NULL DEFAULT 0,
-                    report_path TEXT
+                    report_path TEXT,
+                    question_paper_json TEXT DEFAULT ''
                 );
 
                 CREATE TABLE IF NOT EXISTS booklets (
@@ -112,6 +113,9 @@ class Database:
                     ON pages(booklet_id, page_num);
                 """
             )
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(exams)").fetchall()}
+            if "question_paper_json" not in cols:
+                conn.execute("ALTER TABLE exams ADD COLUMN question_paper_json TEXT DEFAULT ''")
 
     # ------------------------------------------------------------------
     # Exams
@@ -156,6 +160,14 @@ class Database:
                 """
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def save_question_paper(self, exam_id: str, rubric: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "UPDATE exams SET question_paper_json = ? WHERE id = ?",
+                (json.dumps(rubric, ensure_ascii=False), exam_id),
+            )
+        return self.get_exam(exam_id)
 
     def get_or_create_default_exam(self) -> Dict[str, Any]:
         exams = self.list_exams()

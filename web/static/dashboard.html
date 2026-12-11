@@ -170,6 +170,7 @@
       </div>
 
       <div class="row no-print">
+        <button id="toggle-qp-btn" class="btn btn-sm" type="button">Question Paper</button>
         <button id="toggle-ipcam-btn" class="btn btn-sm" type="button">IP Webcam</button>
         <button id="toggle-stats-btn" class="btn btn-sm" type="button">Stats</button>
         <div class="dropdown">
@@ -223,6 +224,22 @@
         <div style="flex:1; min-width:180px;">
           <div class="summary-k" id="storage-sub" style="margin-bottom:6px;">0% of 108 MB batch budget</div>
           <div class="progress-track"><div class="progress-fill" id="storage-bar" style="width:0%;"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Question Paper Rubric Drawer (Hidden by default) -->
+    <div id="qp-drawer" class="drawer-panel no-print">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong style="font-size:0.88rem;">Question Paper Rubric (Hindi / English)</strong>
+          <div style="font-size:0.78rem; color:var(--muted);" id="qp-status-text">
+            Upload question paper photos once to cross-check each question's max marks.
+          </div>
+        </div>
+        <div class="row">
+          <input id="qp-files-input" type="file" accept="image/*" multiple class="input" style="max-width:240px;" />
+          <button id="qp-upload-btn" class="btn btn-primary btn-sm" type="button">Extract Rubric</button>
         </div>
       </div>
     </div>

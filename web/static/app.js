@@ -448,12 +448,18 @@ async function initDashboard() {
   const sortSelect = document.getElementById("sort-select");
 
   // Progressive disclosure toggles (Stats drawer, IP Webcam drawer, Actions dropdown)
+  const qpBtn = document.getElementById("toggle-qp-btn");
+  const qpDrawer = document.getElementById("qp-drawer");
   const statsBtn = document.getElementById("toggle-stats-btn");
   const statsDrawer = document.getElementById("stats-drawer");
   const ipcamBtn = document.getElementById("toggle-ipcam-btn");
   const ipcamDrawer = document.getElementById("ipcam-drawer");
   const actionsBtn = document.getElementById("actions-menu-btn");
   const actionsMenu = document.getElementById("actions-menu");
+
+  if (qpBtn && qpDrawer) {
+    qpBtn.onclick = () => qpDrawer.classList.toggle("open");
+  }
 
   if (statsBtn && statsDrawer) {
     statsBtn.onclick = () => statsDrawer.classList.toggle("open");
@@ -494,6 +500,19 @@ async function initDashboard() {
     statusBadge.className = `badge ${ex.status === "FINALIZED" ? "badge-ok" : "badge-open"}`;
     exportXlsxBtn.href = `/api/exams/${currentExamId}/export?format=xlsx`;
     exportCsvBtn.href = `/api/exams/${currentExamId}/export?format=csv`;
+
+    const qpStatus = document.getElementById("qp-status-text");
+    if (qpStatus) {
+      if (ex.question_paper_json) {
+        try {
+          const parsed = JSON.parse(ex.question_paper_json);
+          const qCount = (parsed.questions || []).length;
+          qpStatus.textContent = `Rubric loaded: ${qCount} questions (${parsed.total_marks || ex.max_marks} marks).`;
+        } catch (_) {}
+      } else {
+        qpStatus.textContent = "Upload question paper photos once to cross-check each question's max marks.";
+      }
+    }
 
     allBooklets = state.booklets || [];
     const finished = allBooklets.filter((b) => b.status !== "OPEN");
@@ -772,6 +791,26 @@ async function initDashboard() {
     await refresh();
     showStudioToast("Exam finalized! Excel report saved & auto-purge scheduled.", "ok");
   };
+
+  const qpUploadBtn = document.getElementById("qp-upload-btn");
+  if (qpUploadBtn) {
+    qpUploadBtn.onclick = async () => {
+      const input = document.getElementById("qp-files-input");
+      if (!input.files.length) return showStudioToast("Select 1 or more question paper photos first.", "err");
+      qpUploadBtn.disabled = true;
+      qpUploadBtn.textContent = "Extracting...";
+      try {
+        const form = new FormData();
+        Array.from(input.files).forEach((f) => form.append("files", f));
+        const res = await apiJson(`/api/exams/${currentExamId}/question-paper`, { method: "POST", body: form });
+        showStudioToast(`Rubric extracted: ${(res.rubric.questions || []).length} questions`, "ok");
+        await refresh();
+      } finally {
+        qpUploadBtn.disabled = false;
+        qpUploadBtn.textContent = "Extract Rubric";
+      }
+    };
+  }
 
   document.getElementById("ipcam-snap-btn").onclick = async () => {
     const url = document.getElementById("ipcam-url").value.trim();

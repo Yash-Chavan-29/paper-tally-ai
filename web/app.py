@@ -28,7 +28,11 @@ from core.database import Database
 from core.dedup import check_register_duplicate, check_visual_duplicate, normalize_register_no
 from core.exporter import export_exam_reports
 from core.image_prep import prepare_page_image, save_prepared_page
-from core.mark_extractor import extract_booklet_marks, inspect_page_identity
+from core.mark_extractor import (
+    extract_booklet_marks,
+    extract_question_paper_rubric,
+    inspect_page_identity,
+)
 from core.retention import get_retention_alerts, run_retention_pass
 from core.stream_manager import fetch_ip_webcam_still
 
@@ -249,6 +253,26 @@ async def get_exam_state(exam_id: str):
         "analytics": _compute_exam_analytics(booklets, float(exam.get("max_marks", 50.0))),
         "retention_alerts": get_retention_alerts(db),
     }
+
+
+@app.post("/api/exams/{exam_id}/question-paper")
+async def upload_question_paper(exam_id: str, files: List[UploadFile] = File(...)):
+    """Upload Hindi/English question paper pages to extract max-marks rubric for cross-checking."""
+    exam = db.get_exam(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    page_blobs: List[bytes] = []
+    for f in files:
+        raw = await f.read()
+        if raw:
+            prep = prepare_page_image(raw)
+            page_blobs.append(prep.webp_bytes)
+    if not page_blobs:
+        raise HTTPException(status_code=400, detail="No valid question paper images uploaded")
+    rubric = extract_question_paper_rubric(page_blobs)
+    updated = db.save_question_paper(exam_id, rubric)
+    await hub.broadcast("exam_updated", updated or {})
+    return {"exam": updated, "rubric": rubric}
 
 
 @app.post("/api/exams/{exam_id}/finalize")
@@ -513,7 +537,13 @@ async def complete_booklet(booklet_id: str):
         raise HTTPException(status_code=400, detail="Cannot complete an empty booklet")
 
     exam = db.get_exam(booklet["exam_id"])
-    max_marks = float(exam["max_marks"]) if exam else 50.0
+    max_marks = float(exam["max_marks"]) if exam else 80.0
+    rubric_json = None
+    if exam and exam.get("question_paper_json"):
+        try:
+            rubric_json = json.loads(exam["question_paper_json"])
+        except Exception:
+            rubric_json = None
     page_paths = [Path(p["file_path"]) for p in booklet["pages"] if p.get("file_path")]
 
     outcome = extract_booklet_marks(
@@ -521,6 +551,7 @@ async def complete_booklet(booklet_id: str):
         exam_max_marks=max_marks,
         fallback_register_no=booklet.get("register_no") or "",
         fallback_student_name=booklet.get("student_name") or "",
+        rubric_json=rubric_json,
     )
 
     # Check register number duplication across completed/existing booklets in this exam

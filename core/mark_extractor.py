@@ -5,6 +5,7 @@ import json
 import logging
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -33,6 +34,17 @@ class BookletExtraction(BaseModel):
         description="Handwritten grand total if teacher already wrote one on the front sheet",
     )
     notes: str = Field(default="", description="Any ambiguity, illegible digits, or warnings")
+
+
+class RubricQuestion(BaseModel):
+    question_label: str = Field(description="Question/section number e.g. Q1, Q16, Q17, प्र.1")
+    max_marks: float = Field(description="Maximum marks allocated to this question")
+
+
+class QuestionPaperRubric(BaseModel):
+    exam_title: str = Field(default="", description="Title/subject of the question paper")
+    total_marks: float = Field(default=80.0, description="Total paper marks")
+    questions: List[RubricQuestion] = Field(default_factory=list)
 
 
 class PageIdentityCheck(BaseModel):
@@ -135,9 +147,9 @@ def inspect_page_identity(
 
     prompt = (
         "Inspect this Hindi / English exam answer booklet page. "
-        "1) Set is_cover_page=true ONLY if this page is a front/cover sheet with printed student metadata fields "
-        "(like Name/नाम, Register No/USN/अनुक्रमांक, Subject/विषय, or front marks grid). "
-        "2) If a Register No / USN and Student Name (in Hindi Devanagari or English) are written, extract them cleanly."
+        "1) Set is_cover_page=true ONLY if this page is a printed front/cover sheet with student metadata fields "
+        "(like Roll No., Register No., USN, Name, Subject, or the top 'FOR THE USE OF EXAMINERS ONLY' marks grid). "
+        "2) Extract Roll No. / Register No. / USN cleanly. Only extract Student Name if a Name field is actually present; otherwise return empty string."
     )
     parts = [{"text": prompt}, _inline_image_part(webp_bytes)]
     schema = _clean_schema_for_gemini(PageIdentityCheck)
@@ -151,14 +163,70 @@ def inspect_page_identity(
         return PageIdentityCheck(is_cover_page=(page_num == 1), confidence=0.0)
 
 
+def extract_question_paper_rubric(
+    page_images: List[bytes],
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Extract question numbering and max marks from uploaded Hindi/English question paper pages."""
+    key = (api_key if api_key is not None else GEMINI_API_KEY).strip()
+    if not key:
+        raise ValueError("GEMINI_API_KEY not configured")
+
+    prompt = (
+        "Read this Hindi / English question paper and extract every main question / sub-question and its maximum marks. "
+        "Convert any Devanagari numerals (१, २, ५) to standard numbers. Return clean labels like Q1, Q2, Q16, Q17."
+    )
+    parts: List[Dict[str, Any]] = [{"text": prompt}]
+    for idx, img_bytes in enumerate(page_images, start=1):
+        parts.append({"text": f"--- Question Paper Page {idx} ---"})
+        parts.append(_inline_image_part(img_bytes))
+
+    schema = _clean_schema_for_gemini(QuestionPaperRubric)
+    raw = _call_gemini_rest(parts, schema, api_key=key)
+    rubric = QuestionPaperRubric.model_validate(raw)
+    return rubric.model_dump()
+
+
+def _extract_chunk(
+    chunk_pages: List[tuple[int, Path]],
+    exam_max_marks: float,
+    rubric_text: str,
+    api_key: str,
+) -> BookletExtraction:
+    """Extract marks from a 3-page chunk so Gemini stays fast (<10s) and accurate."""
+    prompt = (
+        f"You are tallying pages {[n for n, _ in chunk_pages]} of a graded Hindi/English exam booklet (max {exam_max_marks} marks).\n"
+        "CRITICAL RULES:\n"
+        "1. INK COLOR & LOCATION: The teacher's marks and tick marks (✓ or /) may be written in PENCIL (gray graphite), blue pen, black pen, or red pen — usually in the LEFT MARGIN next to question numbers or sections. Look carefully at the left margin of every page, even if the front-page marks grid is blank.\n"
+        "2. NO DOUBLE-COUNTING SUBTOTALS: Teachers often write individual question/section marks in the left margin (e.g. 4, 5, 5) and then write a section/page subtotal below them (e.g. 14, or 09 under 3, 3, 3, often with a slash/underline). NEVER include a subtotal or grand total in question_marks! Include ONLY the individual awarded marks.\n"
+        "3. CROSS-VERIFY WITH TICK MARKS: For 1-mark objective/fill-in-the-blank/match sections, count the teacher's tick marks (/) and verify they match the margin number (e.g. 6 ticks = 6 marks, 4 ticks = 4 marks).\n"
+        "4. DUPLICATE / RE-SNAPPED PAGES: If two pages in this chunk show the exact same question numbers and handwriting, count those marks only ONCE.\n"
+        "5. STRIKETHROUGHS: Ignore crossed-out marks and record only the final mark.\n"
+        "6. STUDENT INFO: Extract Roll No. / Register No. / USN only if Page 1 is in this chunk; otherwise leave register_no and student_name empty. Leave student_name '' if no Name field exists.\n"
+        "7. WRITTEN TOTAL: Set written_total ONLY if the front-page Grand Total box is filled in; otherwise null."
+    )
+    if rubric_text:
+        prompt += f"\n8. QUESTION PAPER RUBRIC (cross-verify question labels and max_marks against this):\n{rubric_text}"
+
+    parts: List[Dict[str, Any]] = [{"text": prompt}]
+    for page_num, p in chunk_pages:
+        parts.append({"text": f"--- Page {page_num} ---"})
+        parts.append(_inline_image_part(p.read_bytes()))
+
+    schema = _clean_schema_for_gemini(BookletExtraction)
+    raw_dict = _call_gemini_rest(parts, schema, api_key=api_key)
+    return BookletExtraction.model_validate(raw_dict)
+
+
 def extract_booklet_marks(
     page_paths: List[Path],
     exam_max_marks: float = 80.0,
     fallback_register_no: str = "",
     fallback_student_name: str = "",
+    rubric_json: Optional[Dict[str, Any]] = None,
     api_key: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Extract student metadata & question marks across all pages of one booklet."""
+    """Extract student metadata & question marks across 8-12+ pages using parallel 3-page chunks."""
     key = (api_key if api_key is not None else GEMINI_API_KEY).strip()
     if not key:
         return {
@@ -172,28 +240,8 @@ def extract_booklet_marks(
             "raw_ai_json": {"mode": "no_api_key"},
         }
 
-    prompt = (
-        f"You are tallying a graded Hindi/English student exam answer booklet consisting of {len(page_paths)} sequential pages (max {exam_max_marks} marks).\n"
-        "Rules:\n"
-        "1. Extract the student's Register Number / USN / Roll No (alphanumeric) and Name (preserve Hindi Devanagari or English script cleanly) from Page 1.\n"
-        "2. Extract every final awarded question mark (typically written in red pen in margins, headers, or front marks table; convert any Devanagari numerals like १, २, ५ to standard decimal numbers).\n"
-        "3. If a mark is crossed out / struck through and replaced nearby, IGNORE the crossed-out value and record only the final mark.\n"
-        "4. Do NOT double-count a front-page summary table AND the individual inside-page marks for the same question; deduplicate by question label.\n"
-        "5. If the teacher wrote a grand total on the front sheet, put it in written_total; otherwise leave written_total null.\n"
-        "6. Report honest per-question confidence (0.0 to 1.0) and note any illegible digits in notes."
-    )
-    parts: List[Dict[str, Any]] = [{"text": prompt}]
-    for idx, p in enumerate(page_paths, start=1):
-        if p.is_file():
-            parts.append({"text": f"--- Page {idx} ---"})
-            parts.append(_inline_image_part(p.read_bytes()))
-
-    schema = _clean_schema_for_gemini(BookletExtraction)
-    try:
-        raw_dict = _call_gemini_rest(parts, schema, api_key=key)
-        parsed = BookletExtraction.model_validate(raw_dict)
-    except (urllib.error.URLError, ValueError, KeyError, json.JSONDecodeError) as exc:
-        logger.error("VLM extraction failed: %s", exc)
+    valid_pages = [(idx, p) for idx, p in enumerate(page_paths, start=1) if p.is_file()]
+    if not valid_pages:
         return {
             "register_no": normalize_register_no(fallback_register_no),
             "student_name": fallback_student_name,
@@ -201,39 +249,109 @@ def extract_booklet_marks(
             "computed_total": 0.0,
             "written_total": None,
             "needs_review": True,
-            "review_reason": f"AI extraction error ({exc}). Please review manually.",
-            "raw_ai_json": {"error": str(exc)},
+            "review_reason": "No readable page images found",
+            "raw_ai_json": {},
         }
 
-    reg = normalize_register_no(parsed.register_no) or normalize_register_no(fallback_register_no)
-    name = parsed.student_name.strip() or fallback_student_name.strip()
-    marks_list = [q.model_dump() for q in parsed.question_marks]
+    rubric_text = ""
+    rubric_max_map: Dict[str, float] = {}
+    if rubric_json and rubric_json.get("questions"):
+        lines = []
+        for rq in rubric_json["questions"]:
+            lbl = str(rq.get("question_label", "")).strip()
+            mm = rq.get("max_marks")
+            if lbl and mm is not None:
+                rubric_max_map[lbl.upper()] = float(mm)
+                lines.append(f"- {lbl}: max {mm}")
+        rubric_text = "\n".join(lines)
+
+    chunks = [valid_pages[i : i + 3] for i in range(0, len(valid_pages), 3)]
+    chunk_results: List[BookletExtraction] = []
+    errors: List[str] = []
+
+    with ThreadPoolExecutor(max_workers=min(4, len(chunks))) as pool:
+        futures = [
+            pool.submit(_extract_chunk, ch, exam_max_marks, rubric_text, key) for ch in chunks
+        ]
+        for fut in futures:
+            try:
+                chunk_results.append(fut.result())
+            except Exception as exc:
+                logger.error("Chunk extraction failed: %s", exc)
+                errors.append(str(exc))
+
+    if not chunk_results:
+        return {
+            "register_no": normalize_register_no(fallback_register_no),
+            "student_name": fallback_student_name,
+            "question_marks": [],
+            "computed_total": 0.0,
+            "written_total": None,
+            "needs_review": True,
+            "review_reason": f"AI extraction error ({'; '.join(errors)}). Please review manually.",
+            "raw_ai_json": {"errors": errors},
+        }
+
+    reg = ""
+    name = ""
+    written_total: Optional[float] = None
+    notes_list: List[str] = []
+    seen_marks: Dict[str, Dict[str, Any]] = {}
+
+    for cr in chunk_results:
+        if not reg and cr.register_no:
+            reg = normalize_register_no(cr.register_no)
+        if not name and cr.student_name.strip():
+            name = cr.student_name.strip()
+        if written_total is None and cr.written_total is not None and cr.written_total > 0:
+            written_total = cr.written_total
+        if cr.notes.strip():
+            notes_list.append(cr.notes.strip())
+        for q in cr.question_marks:
+            raw_lbl = q.question_label.strip().upper()
+            # Normalize "18" and "Q18" to canonical "Q18" so duplicate pages across chunks merge
+            canon_lbl = raw_lbl if raw_lbl.startswith("Q") or not raw_lbl[:1].isdigit() else f"Q{raw_lbl}"
+            if canon_lbl and canon_lbl not in seen_marks:
+                item = q.model_dump()
+                item["question_label"] = canon_lbl
+                if canon_lbl in rubric_max_map and item.get("max_marks") is None:
+                    item["max_marks"] = rubric_max_map[canon_lbl]
+                seen_marks[canon_lbl] = item
+
+    reg = reg or normalize_register_no(fallback_register_no)
+    name = name or fallback_student_name.strip()
+    marks_list = list(seen_marks.values())
     computed_total = round(sum(float(q["marks"]) for q in marks_list), 2)
 
     reasons: List[str] = []
+    if errors:
+        reasons.append(f"Partial chunk error: {'; '.join(errors)}")
     if not reg:
         reasons.append("Missing or illegible Register Number")
     if not marks_list:
         reasons.append("No marks detected")
     if computed_total > exam_max_marks:
         reasons.append(f"Computed total ({computed_total}) exceeds exam max ({exam_max_marks})")
-    if parsed.written_total is not None and abs(computed_total - parsed.written_total) > 0.01:
+    for q in marks_list:
+        if q.get("max_marks") is not None and float(q["marks"]) > float(q["max_marks"]):
+            reasons.append(f"{q['question_label']} ({q['marks']}) exceeds max ({q['max_marks']})")
+    if written_total is not None and abs(computed_total - written_total) > 0.01:
         reasons.append(
-            f"Total mismatch: summed {computed_total} vs written {parsed.written_total}"
+            f"Total mismatch: summed {computed_total} vs written {written_total}"
         )
     low_conf = [q["question_label"] for q in marks_list if float(q.get("confidence", 1.0)) < 0.80]
     if low_conf:
         reasons.append(f"Low confidence on {', '.join(low_conf)}")
-    if parsed.notes.strip():
-        reasons.append(parsed.notes.strip())
+    if notes_list:
+        reasons.append(" | ".join(notes_list))
 
     return {
         "register_no": reg,
         "student_name": name,
         "question_marks": marks_list,
         "computed_total": computed_total,
-        "written_total": parsed.written_total,
+        "written_total": written_total,
         "needs_review": len(reasons) > 0,
         "review_reason": "; ".join(reasons),
-        "raw_ai_json": raw_dict,
+        "raw_ai_json": {"chunks": [cr.model_dump() for cr in chunk_results]},
     }
