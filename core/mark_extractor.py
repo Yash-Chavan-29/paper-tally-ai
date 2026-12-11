@@ -187,6 +187,27 @@ def extract_question_paper_rubric(
     return rubric.model_dump()
 
 
+def _strip_page_subtotals(marks_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Deterministically drop a page-end subtotal (e.g. 14 == 4+5+5) if VLM included it."""
+    by_page: Dict[Optional[int], List[Dict[str, Any]]] = {}
+    for m in marks_list:
+        by_page.setdefault(m.get("page_num"), []).append(m)
+
+    drop_labels: set[str] = set()
+    for page_num, items in by_page.items():
+        if page_num is None or len(items) < 3:
+            continue
+        # If the largest mark on a page equals the exact sum of the other marks on that page, it's a subtotal
+        max_item = max(items, key=lambda x: float(x["marks"]))
+        max_val = float(max_item["marks"])
+        others_sum = round(sum(float(x["marks"]) for x in items if x is not max_item), 2)
+        if max_val > 0 and abs(max_val - others_sum) < 0.01:
+            drop_labels.add(max_item["question_label"])
+            logger.info("Stripped page-%s subtotal %s=%s", page_num, max_item["question_label"], max_val)
+
+    return [m for m in marks_list if m["question_label"] not in drop_labels]
+
+
 def _extract_chunk(
     chunk_pages: List[tuple[int, Path]],
     exam_max_marks: float,
@@ -198,7 +219,7 @@ def _extract_chunk(
         f"You are tallying pages {[n for n, _ in chunk_pages]} of a graded Hindi/English exam booklet (max {exam_max_marks} marks).\n"
         "CRITICAL RULES:\n"
         "1. INK COLOR & LOCATION: The teacher's marks and tick marks (✓ or /) may be written in PENCIL (gray graphite), blue pen, black pen, or red pen — usually in the LEFT MARGIN next to question numbers or sections. Look carefully at the left margin of every page, even if the front-page marks grid is blank.\n"
-        "2. NO DOUBLE-COUNTING SUBTOTALS: Teachers often write individual question/section marks in the left margin (e.g. 4, 5, 5) and then write a section/page subtotal below them (e.g. 14, or 09 under 3, 3, 3, often with a slash/underline). NEVER include a subtotal or grand total in question_marks! Include ONLY the individual awarded marks.\n"
+        "2. DOUBLE-MARKED PAGE TOTALS (CRITICAL): At the bottom/end of a page, the teacher writes the page sum with a DOUBLE SLASH or DOUBLE LINE (e.g. //14 for 4+5+5, or //09 for 3+3+3). Any number with double slashes/double underlines at the end of a page is ALWAYS a page subtotal — NEVER include it in question_marks!\n"
         "3. CROSS-VERIFY WITH TICK MARKS: For 1-mark objective/fill-in-the-blank/match sections, count the teacher's tick marks (/) and verify they match the margin number (e.g. 6 ticks = 6 marks, 4 ticks = 4 marks).\n"
         "4. DUPLICATE / RE-SNAPPED PAGES: If two pages in this chunk show the exact same question numbers and handwriting, count those marks only ONCE.\n"
         "5. STRIKETHROUGHS: Ignore crossed-out marks and record only the final mark.\n"
@@ -320,7 +341,7 @@ def extract_booklet_marks(
 
     reg = reg or normalize_register_no(fallback_register_no)
     name = name or fallback_student_name.strip()
-    marks_list = list(seen_marks.values())
+    marks_list = _strip_page_subtotals(list(seen_marks.values()))
     computed_total = round(sum(float(q["marks"]) for q in marks_list), 2)
 
     reasons: List[str] = []

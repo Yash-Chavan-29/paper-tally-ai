@@ -127,6 +127,7 @@ async function initMobileScanner() {
   const snapBtn = document.getElementById("snap-btn");
   const undoBtn = document.getElementById("undo-btn");
   const splitBtn = document.getElementById("split-btn");
+  const scanModeBtn = document.getElementById("scan-mode-btn");
   const autoSnapBtn = document.getElementById("auto-snap-btn");
   const completeBtn = document.getElementById("complete-btn");
   const videoEl = document.getElementById("camera-video");
@@ -149,7 +150,16 @@ async function initMobileScanner() {
   let currentBooklet = null;
   let lastBlob = null;
   let autoSnapEnabled = false;
+  let scanMode = new URLSearchParams(location.search).get("mode") === "qpaper" ? "qpaper" : "booklet";
+  let qpBlobs = [];
   let toastTimer = null;
+
+  function updateModePill() {
+    if (!scanModeBtn) return;
+    scanModeBtn.textContent = scanMode === "qpaper" ? "Q-Paper" : "Booklet";
+    scanModeBtn.classList.toggle("active-auto", scanMode === "qpaper");
+  }
+  updateModePill();
 
   function setToast(msg, kind = "info") {
     toastEl.textContent = msg;
@@ -162,6 +172,23 @@ async function initMobileScanner() {
   }
 
   function renderBookletState() {
+    if (scanMode === "qpaper") {
+      const qCount = qpBlobs.length;
+      pageCountBadge.textContent = String(qCount);
+      activeBanner.textContent = `Question Paper · ${qCount} page(s)`;
+      activeBanner.style.display = "inline-block";
+      completeBtn.disabled = qCount === 0;
+      completeBtn.textContent = qCount ? `Save Rubric (${qCount})` : "Save Rubric";
+      lastThumbImg.style.display = "none";
+      thumbPlaceholder.style.display = qCount ? "inline" : "inline";
+      thumbPlaceholder.textContent = qCount ? `QP:${qCount}` : "Pages";
+      sheetThumbs.innerHTML = qpBlobs
+        .map((_, i) => `<div class="sheet-thumb-item" style="display:flex;align-items:center;justify-content:center;background:#1e1e23;font-size:0.8rem;">QP ${i + 1}</div>`)
+        .join("");
+      return;
+    }
+
+    thumbPlaceholder.textContent = "Pages";
     const count = currentBooklet ? currentBooklet.page_count || 0 : 0;
     pageCountBadge.textContent = String(count);
 
@@ -243,6 +270,13 @@ async function initMobileScanner() {
 
   async function uploadBlob(blob, flags = {}) {
     lastBlob = blob;
+    if (scanMode === "qpaper") {
+      qpBlobs.push(blob);
+      AudioFeedback.pageOk();
+      renderBookletState();
+      setToast(`Added Question Paper Page ${qpBlobs.length}`, "ok");
+      return;
+    }
     await ensureOpenBooklet();
     const form = new FormData();
     form.append("file", blob, "frame.webp");
@@ -320,6 +354,24 @@ async function initMobileScanner() {
   }
 
   async function completeCurrentBooklet() {
+    if (scanMode === "qpaper") {
+      if (!qpBlobs.length) return;
+      setToast("Extracting Question Paper rubric...", "info");
+      completeBtn.disabled = true;
+      const form = new FormData();
+      qpBlobs.forEach((b, i) => form.append("files", b, `qp_${i + 1}.webp`));
+      const res = await apiJson(`/api/exams/${currentExamId}/question-paper`, {
+        method: "POST",
+        body: form,
+      });
+      AudioFeedback.bookletDone();
+      qpBlobs = [];
+      scanMode = "booklet";
+      updateModePill();
+      renderBookletState();
+      setToast(`Rubric saved (${(res.rubric.questions || []).length} questions). Ready for booklets!`, "ok");
+      return;
+    }
     if (!currentBooklet || !currentBooklet.page_count) return;
     setToast("Counting marks across all pages...", "info");
     completeBtn.disabled = true;
@@ -369,6 +421,14 @@ async function initMobileScanner() {
   };
 
   undoBtn.onclick = async () => {
+    if (scanMode === "qpaper") {
+      if (qpBlobs.length) {
+        qpBlobs.pop();
+        renderBookletState();
+        setToast("Removed last Question Paper page", "info");
+      }
+      return;
+    }
     if (!currentBooklet) return;
     const res = await apiJson(`/api/booklets/${currentBooklet.id}/undo-last-page`, { method: "POST" });
     currentBooklet = res.booklet;
@@ -403,6 +463,20 @@ async function initMobileScanner() {
   pagesSheet.onclick = (e) => {
     if (e.target === pagesSheet) pagesSheet.classList.remove("open");
   };
+
+  if (scanModeBtn) {
+    scanModeBtn.onclick = () => {
+      scanMode = scanMode === "booklet" ? "qpaper" : "booklet";
+      updateModePill();
+      renderBookletState();
+      setToast(
+        scanMode === "qpaper"
+          ? "Question Paper mode: snap pages then tap Save Rubric."
+          : "Booklet mode: snap student pages.",
+        "info"
+      );
+    };
+  }
 
   autoSnapBtn.onclick = () => {
     autoSnapEnabled = !autoSnapEnabled;
