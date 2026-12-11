@@ -246,7 +246,7 @@ def _extract_chunk(
         "2. DOUBLE-MARKED PAGE TOTALS (CRITICAL): At the bottom/end of a page, the teacher writes the page sum with a DOUBLE SLASH or DOUBLE LINE (e.g. //14, //12, //09, //07). Any number with double slashes/double underlines at the end of a page is ALWAYS a page subtotal — NEVER include it in question_marks! (Exception: if a page contains ONLY ONE single question such as a Letter/Essay and the only mark on that page is //02 or //04 at the end of it, record that mark for that question.)\n"
         "3. MULTI-PAGE QUESTIONS: If an answer starts on the CONTEXT PAGE (or previous page) and finishes on the next page where the teacher wrote the mark at the end of the answer, assign that mark to the ORIGINAL question number from where the answer started — do NOT invent a new question number!\n"
         "4. SKIPPED & EXTRA QUESTIONS: Do NOT output questions the student skipped (only record 0 if the teacher explicitly wrote 0). If the teacher marked an answer as 'Extra' / 'अतिरिक्त' or struck it out because the student exceeded the choice limit, do NOT count it.\n"
-        "5. OUTPUT COMPLETENESS: Put EVERY awarded mark from every TARGET page into `question_marks` (never only mention them in `notes`).\n"
+        "5. OUTPUT COMPLETENESS: Put EVERY awarded mark from every TARGET page into `question_marks` (NEVER leave `question_marks` empty if marks exist, and NEVER only mention them in `notes`). For objective/group sections where one mark covers a range (e.g. 6 for Q1-Q6, 3 for Q7-Q10, 5 for Q11-Q15, 4 for Q16), record it as `Q1-Q6: 6`, `Q7-Q10: 3`, `Q11-Q15: 5`, `Q16: 4`.\n"
         "6. CROSS-VERIFY WITH TICK MARKS: For 1-mark objective/fill-in-the-blank/match sections, count the teacher's tick marks (/) and verify they match the margin number (e.g. 6 ticks = 6 marks, 4 ticks = 4 marks).\n"
         "7. DUPLICATE / RE-SNAPPED PAGES: If two pages show the exact same question numbers and handwriting, count those marks only ONCE.\n"
         "8. STRIKETHROUGHS: Ignore crossed-out marks and record only the final mark.\n"
@@ -266,6 +266,8 @@ def _extract_chunk(
         parts.append(_inline_image_part(p.read_bytes()))
 
     schema = _clean_schema_for_gemini(BookletExtraction)
+    if "properties" in schema:
+        schema["required"] = ["register_no", "student_name", "question_marks"]
     raw_dict = _call_gemini_rest(parts, schema, api_key=api_key)
     return BookletExtraction.model_validate(raw_dict)
 
@@ -317,7 +319,7 @@ def extract_booklet_marks(
                 lines.append(f"- {lbl}: max {mm}")
         rubric_text = "\n".join(lines)
 
-    chunks = [valid_pages[i : i + 3] for i in range(0, len(valid_pages), 3)]
+    chunks = [valid_pages[i : i + 2] for i in range(0, len(valid_pages), 2)]
     chunk_results: List[BookletExtraction] = []
     errors: List[str] = []
 
