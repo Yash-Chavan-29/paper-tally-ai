@@ -139,6 +139,12 @@ class UpdateMarksRequest(BaseModel):
     resolve_review: bool = True
 
 
+class ManualBookletRequest(BaseModel):
+    register_no: str
+    student_name: str = ""
+    question_marks: List[QuestionMarkUpdate] = Field(default_factory=list)
+
+
 # ------------------------------------------------------------------
 # HTML Pages
 # ------------------------------------------------------------------
@@ -591,6 +597,43 @@ async def complete_booklet(booklet_id: str):
         needs_review=outcome["needs_review"],
         review_reason=outcome["review_reason"],
         raw_ai_json=outcome["raw_ai_json"],
+    )
+    await hub.broadcast("booklet_completed", completed)
+    return completed
+
+
+@app.post("/api/exams/{exam_id}/booklets/manual")
+async def create_manual_booklet(exam_id: str, req: ManualBookletRequest):
+    exam = db.get_exam(exam_id)
+    if not exam:
+        raise HTTPException(status_code=404, detail="Exam not found")
+    reg_no = normalize_register_no(req.register_no)
+    if not reg_no:
+        raise HTTPException(status_code=400, detail="Register number is required")
+
+    booklet = db.start_booklet(exam_id)
+    q_list = [q.model_dump() for q in req.question_marks]
+    computed_total = round(sum(float(q["marks"]) for q in q_list), 2)
+
+    reg_dup = check_register_duplicate(
+        db=db,
+        exam_id=exam_id,
+        raw_register_no=reg_no,
+        current_booklet_id=booklet["id"],
+    )
+    needs_review = bool(reg_dup.is_duplicate)
+    review_reason = f"DUPLICATE REGISTER NO: {reg_dup.reason}" if reg_dup.is_duplicate else ""
+
+    completed = db.complete_booklet(
+        booklet_id=booklet["id"],
+        register_no=reg_no,
+        student_name=req.student_name.strip(),
+        question_marks=q_list,
+        computed_total=computed_total,
+        written_total=computed_total,
+        needs_review=needs_review,
+        review_reason=review_reason,
+        raw_ai_json={"mode": "manual_voice_entry"},
     )
     await hub.broadcast("booklet_completed", completed)
     return completed
