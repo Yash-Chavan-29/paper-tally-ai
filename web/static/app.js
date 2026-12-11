@@ -386,15 +386,41 @@ async function initMobileScanner() {
     renderBookletState();
   }
 
+  const getPortraitConstraints = () => ({
+    video: {
+      facingMode: { ideal: "environment" },
+      width: { ideal: 1080 },
+      height: { ideal: 1440 },
+      aspectRatio: { ideal: 3 / 4 },
+      resizeMode: "crop-and-scale",
+    },
+    audio: false,
+  });
+
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error("HTTPS required for getUserMedia");
     }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment", width: { ideal: 1440 }, height: { ideal: 1920 } },
-      audio: false,
-    });
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(getPortraitConstraints());
+    } catch (_) {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment", width: { ideal: 1080 }, height: { ideal: 1440 } },
+        audio: false,
+      });
+    }
     videoEl.srcObject = stream;
+    const track = stream.getVideoTracks()[0];
+    if (track && typeof track.applyConstraints === "function") {
+      window.addEventListener("orientationchange", () => {
+        track.applyConstraints({
+          width: { ideal: 1080 },
+          height: { ideal: 1440 },
+          aspectRatio: { ideal: 3 / 4 },
+        }).catch(() => {});
+      });
+    }
   } catch (_) {
     videoEl.style.display = "none";
     fallbackWrap.style.display = "block";
