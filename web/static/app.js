@@ -123,13 +123,11 @@ async function apiJson(url, options = {}) {
 async function initMobileScanner() {
   const examSelect = document.getElementById("exam-select");
   const activeBanner = document.getElementById("active-banner");
-  const pagePills = document.getElementById("page-pills");
-  const thumbStrip = document.getElementById("thumb-strip");
   const toastEl = document.getElementById("status-toast");
   const snapBtn = document.getElementById("snap-btn");
   const undoBtn = document.getElementById("undo-btn");
   const splitBtn = document.getElementById("split-btn");
-  const autoSnapToggle = document.getElementById("auto-snap-toggle");
+  const autoSnapBtn = document.getElementById("auto-snap-btn");
   const completeBtn = document.getElementById("complete-btn");
   const videoEl = document.getElementById("camera-video");
   const fallbackWrap = document.getElementById("camera-fallback");
@@ -139,44 +137,68 @@ async function initMobileScanner() {
   const guardMsg = document.getElementById("guard-msg");
   const guardActions = document.getElementById("guard-actions");
 
+  const pagesSheetBtn = document.getElementById("pages-sheet-btn");
+  const pagesSheet = document.getElementById("pages-sheet");
+  const closeSheetBtn = document.getElementById("close-sheet-btn");
+  const sheetThumbs = document.getElementById("sheet-thumbs");
+  const lastThumbImg = document.getElementById("last-thumb-img");
+  const thumbPlaceholder = document.getElementById("thumb-placeholder");
+  const pageCountBadge = document.getElementById("page-count-badge");
+
   let currentExamId = null;
   let currentBooklet = null;
   let lastBlob = null;
+  let autoSnapEnabled = false;
+  let toastTimer = null;
 
   function setToast(msg, kind = "info") {
     toastEl.textContent = msg;
-    toastEl.className = `toast toast-${kind}`;
+    toastEl.className = `cam-toast ${kind}`;
+    toastEl.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.style.display = "none";
+    }, 3200);
   }
 
   function renderBookletState() {
     const count = currentBooklet ? currentBooklet.page_count || 0 : 0;
+    pageCountBadge.textContent = String(count);
+
     if (!currentBooklet || count === 0) {
-      activeBanner.textContent = "Ready — Snap Page 1 to start a booklet";
+      activeBanner.style.display = "none";
       completeBtn.disabled = true;
+      completeBtn.textContent = "Done";
+      lastThumbImg.style.display = "none";
+      thumbPlaceholder.style.display = "inline";
     } else {
-      const reg = currentBooklet.register_no || "Reading Reg No...";
-      const name = currentBooklet.student_name ? ` — ${currentBooklet.student_name}` : "";
-      activeBanner.textContent = `Active: ${reg}${name} | ${count} page(s) captured`;
+      const reg = currentBooklet.register_no || "Reading Roll No";
+      activeBanner.textContent = `${reg} · Page ${count}`;
+      activeBanner.style.display = "inline-block";
       completeBtn.disabled = false;
+      completeBtn.textContent = `Done (${count})`;
+      const pages = currentBooklet.pages || [];
+      const last = pages[pages.length - 1];
+      if (last && last.file_path) {
+        const fname = last.file_path.split(/[\\/]/).pop();
+        lastThumbImg.src = `/scans/${currentBooklet.exam_id}/${currentBooklet.id}/${fname}`;
+        lastThumbImg.style.display = "block";
+        thumbPlaceholder.style.display = "none";
+      }
     }
 
-    const totalSlots = Math.max(12, count + 1);
-    pagePills.innerHTML = Array.from({ length: totalSlots }, (_, idx) => {
-      const n = idx + 1;
-      const cls = n <= count ? "done" : n === count + 1 ? "active" : "";
-      return `<div class="page-pill ${cls}">P${n}</div>`;
-    }).join("");
-
-    thumbStrip.innerHTML = "";
-    if (currentBooklet && currentBooklet.pages) {
+    sheetThumbs.innerHTML = "";
+    if (currentBooklet && currentBooklet.pages && currentBooklet.pages.length) {
       currentBooklet.pages.forEach((p) => {
         if (!p.file_path) return;
-        const img = document.createElement("img");
         const fname = p.file_path.split(/[\\/]/).pop();
-        img.src = `/scans/${currentBooklet.exam_id}/${currentBooklet.id}/${fname}`;
-        img.alt = `Page ${p.page_num}`;
-        thumbStrip.appendChild(img);
+        const div = document.createElement("div");
+        div.className = "sheet-thumb-item";
+        div.innerHTML = `<img src="/scans/${currentBooklet.exam_id}/${currentBooklet.id}/${fname}" alt="P${p.page_num}" /><span class="sheet-thumb-num">P${p.page_num}</span>`;
+        sheetThumbs.appendChild(div);
       });
+    } else {
+      sheetThumbs.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--muted); padding:18px 0; font-size:0.84rem;">No pages captured in this booklet yet.</div>`;
     }
   }
 
@@ -376,8 +398,20 @@ async function initMobileScanner() {
   let lastAutoSnapMs = 0;
   let uploading = false;
 
+  pagesSheetBtn.onclick = () => pagesSheet.classList.add("open");
+  closeSheetBtn.onclick = () => pagesSheet.classList.remove("open");
+  pagesSheet.onclick = (e) => {
+    if (e.target === pagesSheet) pagesSheet.classList.remove("open");
+  };
+
+  autoSnapBtn.onclick = () => {
+    autoSnapEnabled = !autoSnapEnabled;
+    autoSnapBtn.textContent = autoSnapEnabled ? "Auto: On" : "Auto: Off";
+    autoSnapBtn.classList.toggle("active-auto", autoSnapEnabled);
+  };
+
   setInterval(() => {
-    if (!autoSnapToggle.checked || uploading || modal.classList.contains("open") || !videoEl.videoWidth) {
+    if (!autoSnapEnabled || uploading || modal.classList.contains("open") || !videoEl.videoWidth) {
       prevSample = null;
       return;
     }
