@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from core.config import GEMINI_API_KEY, GEMINI_MODEL
 from core.dedup import normalize_register_no
+from core.image_prep import compute_dhash
 
 logger = logging.getLogger(__name__)
 
@@ -292,7 +293,7 @@ def _extract_chunk(
         f"You are tallying pages {[n for n, _ in chunk_pages]} of a graded Hindi/English exam booklet (max {exam_max_marks} marks).\n"
         "CRITICAL RULES:\n"
         "1. INK COLOR & LOCATION: The teacher's marks and tick marks (✓ or /) may be written in PENCIL (gray graphite), blue pen, black pen, or red pen — usually in the LEFT MARGIN next to question numbers or sections. Look carefully at the left margin of every target page, even if the front-page marks grid is blank. Do NOT confuse a pencil `0` or `1` with `3` or `5`; if answers have `✗` or `?` or `0` marks, record `0` or `1`.\n"
-        "2. DOUBLE-MARKED PAGE TOTALS (CRITICAL): At the bottom/end of a page, the teacher writes the page sum with a DOUBLE SLASH or DOUBLE LINE (e.g. //14, //12, //09, //07, //02). Put those // page-end subtotals into `page_subtotals` (for verification) and NEVER include them in `question_marks`! (Exception: if a page contains ONLY ONE single question such as a Letter/Essay and the only mark on that page is //02 or //04, record that mark for that question.)\n"
+        "2. DOUBLE-MARKED PAGE TOTALS (CRITICAL): At the bottom/end of a page, the teacher writes the page sum with a DOUBLE SLASH or DOUBLE LINE (e.g. //14, //12, //09, //07, //05, //06, //04, //02). For EVERY target page in this chunk that shows a // number at the bottom, you MUST record it in `page_subtotals` and NEVER include it in `question_marks`! (Exception: if a page contains ONLY ONE single question such as a Letter/Essay and the only mark on that page is //02 or //04, record that mark for that question.)\n"
         "3. MULTI-PAGE QUESTIONS: If an answer starts at the bottom of the CONTEXT PAGE (no mark yet on that page; ignore the // subtotal at the bottom of the context page!) and finishes at the top of the next TARGET page where the teacher wrote the mark (e.g. 4 at top-left of Page 6 for Q32), assign that mark to the ORIGINAL question number (e.g. Q32) and set page_num to the TARGET page where the mark is written!\n"
         "4. SKIPPED & EXTRA QUESTIONS: Do NOT output questions the student skipped (only record 0 if the teacher explicitly wrote 0). If the teacher marked an answer as 'Extra' / 'अतिरिक्त' or struck it out because the student exceeded the choice limit, do NOT count it.\n"
         "5. OUTPUT COMPLETENESS: Put EVERY awarded mark from EVERY TARGET page into `question_marks` from top to bottom (including `0` and `1` marks — NEVER skip earlier questions on a page, NEVER leave `question_marks` empty if marks exist, and NEVER only mention them in `notes`). For objective/group sections where one mark covers a range (e.g. 6 for Q1-Q6, 3 for Q7-Q10, 5 for Q11-Q15, 4 for Q16), record it as `Q1-Q6: 6`, `Q7-Q10: 3`, `Q11-Q15: 5`, `Q16: 4`.\n"
@@ -423,6 +424,28 @@ def extract_booklet_marks(
             "review_reason": "No readable page images found",
             "raw_ai_json": {},
         }
+
+    # Deterministically skip consecutive duplicate / re-snapped photos of the same page (dHash distance <= 14)
+    deduped_pages: List[tuple[int, Path]] = []
+    skipped_dup_notes: List[str] = []
+    prev_hash: Optional[str] = None
+    prev_idx: Optional[int] = None
+    for idx, p in valid_pages:
+        cur_hash: Optional[str] = None
+        try:
+            with Image.open(p) as im:
+                cur_hash = compute_dhash(im)
+        except Exception:
+            cur_hash = None
+        if cur_hash and prev_hash and bin(int(cur_hash, 16) ^ int(prev_hash, 16)).count("1") <= 14:
+            skipped_dup_notes.append(f"Skipped duplicate Page {idx} (re-snap of Page {prev_idx})")
+            logger.info("Skipping duplicate Page %s (dHash matches Page %s)", idx, prev_idx)
+            continue
+        deduped_pages.append((idx, p))
+        if cur_hash:
+            prev_hash = cur_hash
+            prev_idx = idx
+    valid_pages = deduped_pages
 
     rubric_text = ""
     rubric_max_map: Dict[str, float] = {}
@@ -604,8 +627,8 @@ def extract_booklet_marks(
         if abs(page_sum - expected_sub) > 0.01:
             reasons.append(f"Page {pnum} check: summed {page_sum} vs //{expected_sub:g} subtotal")
 
-    if notes_list:
-        reasons.append(" | ".join(notes_list))
+    if notes_list or skipped_dup_notes:
+        reasons.append(" | ".join(skipped_dup_notes + notes_list))
 
     return {
         "register_no": reg,
