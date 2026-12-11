@@ -791,7 +791,7 @@ tbody tr:last-child td { border-bottom: none; }
 /* Mobile Scanner — Full-Bleed 100dvh Native Camera UX (Zero Scroll) */
 .mobile-shell {
   width: 100%;
-  max-width: 520px;
+  max-width: min(520px, 100vw);
   margin: 0 auto;
   height: 100vh;
   height: 100dvh;
