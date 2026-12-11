@@ -236,25 +236,33 @@ def _extract_chunk(
     exam_max_marks: float,
     rubric_text: str,
     api_key: str,
+    context_page: Optional[tuple[int, Path]] = None,
 ) -> BookletExtraction:
-    """Extract marks from a 3-page chunk so Gemini stays fast (<10s) and accurate."""
+    """Extract marks from a 3-page chunk with optional 1-page overlap context for split answers."""
     prompt = (
         f"You are tallying pages {[n for n, _ in chunk_pages]} of a graded Hindi/English exam booklet (max {exam_max_marks} marks).\n"
         "CRITICAL RULES:\n"
-        "1. INK COLOR & LOCATION: The teacher's marks and tick marks (✓ or /) may be written in PENCIL (gray graphite), blue pen, black pen, or red pen — usually in the LEFT MARGIN next to question numbers or sections. Look carefully at the left margin of every page, even if the front-page marks grid is blank.\n"
-        "2. DOUBLE-MARKED PAGE TOTALS (CRITICAL): At the bottom/end of a page, the teacher writes the page sum with a DOUBLE SLASH or DOUBLE LINE (e.g. //14 for 4+5+5, or //09 for 3+3+3). Any number with double slashes/double underlines at the end of a page is ALWAYS a page subtotal — NEVER include it in question_marks!\n"
-        "3. CROSS-VERIFY WITH TICK MARKS: For 1-mark objective/fill-in-the-blank/match sections, count the teacher's tick marks (/) and verify they match the margin number (e.g. 6 ticks = 6 marks, 4 ticks = 4 marks).\n"
-        "4. DUPLICATE / RE-SNAPPED PAGES: If two pages in this chunk show the exact same question numbers and handwriting, count those marks only ONCE.\n"
-        "5. STRIKETHROUGHS: Ignore crossed-out marks and record only the final mark.\n"
-        "6. STUDENT INFO: Extract Roll No. / Register No. / USN only if Page 1 is in this chunk. ONLY extract student_name if an explicit 'Name:' / 'नाम:' field is printed and filled in on the cover; otherwise return '' (do NOT guess from answers).\n"
-        "7. WRITTEN TOTAL: Set written_total ONLY if Page 1's front-page 'Grand Total in Figures' box is filled in; if blank or Page 1 is not in this chunk, ALWAYS set written_total to null."
+        "1. INK COLOR & LOCATION: The teacher's marks and tick marks (✓ or /) may be written in PENCIL (gray graphite), blue pen, black pen, or red pen — usually in the LEFT MARGIN next to question numbers or sections. Look carefully at the left margin of every target page, even if the front-page marks grid is blank.\n"
+        "2. DOUBLE-MARKED PAGE TOTALS (CRITICAL): At the bottom/end of a page, the teacher writes the page sum with a DOUBLE SLASH or DOUBLE LINE (e.g. //14, //12, //09, //07). Any number with double slashes/double underlines at the end of a page is ALWAYS a page subtotal — NEVER include it in question_marks! (Exception: if a page contains ONLY ONE single question such as a Letter/Essay and the only mark on that page is //02 or //04 at the end of it, record that mark for that question.)\n"
+        "3. MULTI-PAGE QUESTIONS: If an answer starts on the CONTEXT PAGE (or previous page) and finishes on the next page where the teacher wrote the mark at the end of the answer, assign that mark to the ORIGINAL question number from where the answer started — do NOT invent a new question number!\n"
+        "4. SKIPPED & EXTRA QUESTIONS: Do NOT output questions the student skipped (only record 0 if the teacher explicitly wrote 0). If the teacher marked an answer as 'Extra' / 'अतिरिक्त' or struck it out because the student exceeded the choice limit, do NOT count it.\n"
+        "5. OUTPUT COMPLETENESS: Put EVERY awarded mark from every TARGET page into `question_marks` (never only mention them in `notes`).\n"
+        "6. CROSS-VERIFY WITH TICK MARKS: For 1-mark objective/fill-in-the-blank/match sections, count the teacher's tick marks (/) and verify they match the margin number (e.g. 6 ticks = 6 marks, 4 ticks = 4 marks).\n"
+        "7. DUPLICATE / RE-SNAPPED PAGES: If two pages show the exact same question numbers and handwriting, count those marks only ONCE.\n"
+        "8. STRIKETHROUGHS: Ignore crossed-out marks and record only the final mark.\n"
+        "9. STUDENT INFO: Extract Roll No. / Register No. / USN only if Page 1 is in this chunk. ONLY extract student_name if an explicit 'Name:' / 'नाम:' field is printed and filled in on the cover; otherwise return '' (do NOT guess from answers).\n"
+        "10. WRITTEN TOTAL: Set `written_total` ONLY if the printed 'Grand Total in Figures' box on Page 1 has a handwritten number inside it. If that box is blank (or Page 1 is not in this chunk), `written_total` MUST be `null`."
     )
     if rubric_text:
-        prompt += f"\n8. QUESTION PAPER RUBRIC (cross-verify question labels and max_marks against this):\n{rubric_text}"
+        prompt += f"\n10. QUESTION PAPER RUBRIC (cross-verify question labels and max_marks against this):\n{rubric_text}"
 
     parts: List[Dict[str, Any]] = [{"text": prompt}]
+    if context_page is not None:
+        ctx_num, ctx_path = context_page
+        parts.append({"text": f"--- CONTEXT ONLY Page {ctx_num} (DO NOT extract marks from this page; use ONLY to see which question started at the bottom and continued onto Page {chunk_pages[0][0]}) ---"})
+        parts.append(_inline_image_part(ctx_path.read_bytes()))
     for page_num, p in chunk_pages:
-        parts.append({"text": f"--- Page {page_num} ---"})
+        parts.append({"text": f"--- TARGET Page {page_num} ---"})
         parts.append(_inline_image_part(p.read_bytes()))
 
     schema = _clean_schema_for_gemini(BookletExtraction)
@@ -314,9 +322,10 @@ def extract_booklet_marks(
     errors: List[str] = []
 
     with ThreadPoolExecutor(max_workers=min(2, len(chunks))) as pool:
-        futures = [
-            pool.submit(_extract_chunk, ch, exam_max_marks, rubric_text, key) for ch in chunks
-        ]
+        futures = []
+        for idx, ch in enumerate(chunks):
+            ctx = chunks[idx - 1][-1] if idx > 0 else None
+            futures.append(pool.submit(_extract_chunk, ch, exam_max_marks, rubric_text, key, ctx))
         for fut in futures:
             try:
                 chunk_results.append(fut.result())
