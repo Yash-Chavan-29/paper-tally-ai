@@ -3,6 +3,7 @@
 import base64
 import json
 import logging
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -63,7 +64,7 @@ def _call_gemini_rest(
     api_key: str = GEMINI_API_KEY,
     model: str = GEMINI_MODEL,
 ) -> Dict[str, Any]:
-    """Call Gemini generateContent REST API with strict JSON schema and temperature=0."""
+    """Call Gemini generateContent REST API with strict JSON schema and backoff retries."""
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent?key={api_key}"
@@ -76,20 +77,39 @@ def _call_gemini_rest(
             "responseSchema": response_schema,
         },
     }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=90) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    body = json.dumps(payload).encode("utf-8")
+    delays = (1.5, 3.0, 5.0)
+    last_exc: Exception | None = None
 
-    candidates = data.get("candidates") or []
-    if not candidates:
-        raise ValueError("Gemini API returned no candidates")
-    text = candidates[0]["content"]["parts"][0]["text"]
-    return json.loads(text)
+    for attempt in range(len(delays) + 1):
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            candidates = data.get("candidates") or []
+            if not candidates:
+                raise ValueError("Gemini API returned no candidates")
+            text = candidates[0]["content"]["parts"][0]["text"]
+            return json.loads(text)
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code in (429, 500, 502, 503, 504) and attempt < len(delays):
+                time.sleep(delays[attempt])
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError) as exc:
+            last_exc = exc
+            if attempt < len(delays):
+                time.sleep(delays[attempt])
+                continue
+            raise
+
+    raise last_exc or RuntimeError("Gemini call failed")
 
 
 def _inline_image_part(image_bytes: bytes, mime_type: str = "image/webp") -> Dict[str, Any]:
@@ -226,8 +246,8 @@ def _extract_chunk(
         "3. CROSS-VERIFY WITH TICK MARKS: For 1-mark objective/fill-in-the-blank/match sections, count the teacher's tick marks (/) and verify they match the margin number (e.g. 6 ticks = 6 marks, 4 ticks = 4 marks).\n"
         "4. DUPLICATE / RE-SNAPPED PAGES: If two pages in this chunk show the exact same question numbers and handwriting, count those marks only ONCE.\n"
         "5. STRIKETHROUGHS: Ignore crossed-out marks and record only the final mark.\n"
-        "6. STUDENT INFO: Extract Roll No. / Register No. / USN only if Page 1 is in this chunk; otherwise leave register_no and student_name empty. Leave student_name '' if no Name field exists.\n"
-        "7. WRITTEN TOTAL: Set written_total ONLY if the front-page Grand Total box is filled in; otherwise null."
+        "6. STUDENT INFO: Extract Roll No. / Register No. / USN only if Page 1 is in this chunk. ONLY extract student_name if an explicit 'Name:' / 'नाम:' field is printed and filled in on the cover; otherwise return '' (do NOT guess from answers).\n"
+        "7. WRITTEN TOTAL: Set written_total ONLY if Page 1's front-page 'Grand Total in Figures' box is filled in; if blank or Page 1 is not in this chunk, ALWAYS set written_total to null."
     )
     if rubric_text:
         prompt += f"\n8. QUESTION PAPER RUBRIC (cross-verify question labels and max_marks against this):\n{rubric_text}"
@@ -293,7 +313,7 @@ def extract_booklet_marks(
     chunk_results: List[BookletExtraction] = []
     errors: List[str] = []
 
-    with ThreadPoolExecutor(max_workers=min(4, len(chunks))) as pool:
+    with ThreadPoolExecutor(max_workers=min(2, len(chunks))) as pool:
         futures = [
             pool.submit(_extract_chunk, ch, exam_max_marks, rubric_text, key) for ch in chunks
         ]
@@ -322,12 +342,12 @@ def extract_booklet_marks(
     notes_list: List[str] = []
     seen_marks: Dict[str, Dict[str, Any]] = {}
 
-    for cr in chunk_results:
+    for chunk_idx, cr in enumerate(chunk_results):
         if not reg and cr.register_no:
             reg = normalize_register_no(cr.register_no)
         if not name and cr.student_name.strip():
             name = cr.student_name.strip()
-        if written_total is None and cr.written_total is not None and cr.written_total > 0:
+        if chunk_idx == 0 and cr.written_total is not None and cr.written_total > 0:
             written_total = cr.written_total
         if cr.notes.strip():
             notes_list.append(cr.notes.strip())
