@@ -1,6 +1,7 @@
 """Multimodal VLM extractor for handwritten student info and marks tallying."""
 
 import base64
+import io
 import json
 import logging
 import time
@@ -10,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from PIL import Image, ImageEnhance, ImageOps
 from pydantic import BaseModel, Field
 
 from core.config import GEMINI_API_KEY, GEMINI_MODEL
@@ -26,10 +28,19 @@ class QuestionMarkItem(BaseModel):
     page_num: Optional[int] = Field(default=None, description="1-based page number")
 
 
+class PageSubtotalItem(BaseModel):
+    page_num: int = Field(description="1-based page number")
+    subtotal: float = Field(description="Double-slashed // subtotal written at the bottom of that page")
+
+
 class BookletExtraction(BaseModel):
     register_no: str = Field(default="", description="Student register number / USN from Page 1")
     student_name: str = Field(default="", description="Student full name from Page 1")
     question_marks: List[QuestionMarkItem] = Field(default_factory=list)
+    page_subtotals: List[PageSubtotalItem] = Field(
+        default_factory=list,
+        description="Double-slashed // page-end subtotals for cross-checking each page",
+    )
     written_total: Optional[float] = Field(
         default=None,
         description="Handwritten grand total if teacher already wrote one on the front sheet",
@@ -112,11 +123,24 @@ def _call_gemini_rest(
     raise last_exc or RuntimeError("Gemini call failed")
 
 
-def _inline_image_part(image_bytes: bytes, mime_type: str = "image/webp") -> Dict[str, Any]:
+def _inline_image_part(
+    image_bytes: bytes, mime_type: str = "image/webp", enhance_pencil: bool = False
+) -> Dict[str, Any]:
+    payload_bytes = image_bytes
+    if enhance_pencil:
+        try:
+            with Image.open(io.BytesIO(image_bytes)) as im:
+                rgb = ImageOps.autocontrast(im.convert("RGB"), cutoff=1)
+                rgb = ImageEnhance.Sharpness(rgb).enhance(1.35)
+                buf = io.BytesIO()
+                rgb.save(buf, format="WEBP", quality=85)
+                payload_bytes = buf.getvalue()
+        except Exception:
+            payload_bytes = image_bytes
     return {
         "inlineData": {
             "mimeType": mime_type,
-            "data": base64.b64encode(image_bytes).decode("ascii"),
+            "data": base64.b64encode(payload_bytes).decode("ascii"),
         }
     }
 
@@ -243,8 +267,8 @@ def _extract_chunk(
         f"You are tallying pages {[n for n, _ in chunk_pages]} of a graded Hindi/English exam booklet (max {exam_max_marks} marks).\n"
         "CRITICAL RULES:\n"
         "1. INK COLOR & LOCATION: The teacher's marks and tick marks (✓ or /) may be written in PENCIL (gray graphite), blue pen, black pen, or red pen — usually in the LEFT MARGIN next to question numbers or sections. Look carefully at the left margin of every target page, even if the front-page marks grid is blank.\n"
-        "2. DOUBLE-MARKED PAGE TOTALS (CRITICAL): At the bottom/end of a page, the teacher writes the page sum with a DOUBLE SLASH or DOUBLE LINE (e.g. //14, //12, //09, //07). Any number with double slashes/double underlines at the end of a page is ALWAYS a page subtotal — NEVER include it in question_marks! (Exception: if a page contains ONLY ONE single question such as a Letter/Essay and the only mark on that page is //02 or //04 at the end of it, record that mark for that question.)\n"
-        "3. MULTI-PAGE QUESTIONS: If an answer starts on the CONTEXT PAGE (or previous page) and finishes on the next page where the teacher wrote the mark at the end of the answer, assign that mark to the ORIGINAL question number from where the answer started — do NOT invent a new question number!\n"
+        "2. DOUBLE-MARKED PAGE TOTALS (CRITICAL): At the bottom/end of a page, the teacher writes the page sum with a DOUBLE SLASH or DOUBLE LINE (e.g. //14, //12, //09, //07, //02). Put those // page-end subtotals into `page_subtotals` (for verification) and NEVER include them in `question_marks`! (Exception: if a page contains ONLY ONE single question such as a Letter/Essay and the only mark on that page is //02 or //04, record that mark for that question.)\n"
+        "3. MULTI-PAGE QUESTIONS: If an answer starts at the bottom of the CONTEXT PAGE (no mark yet on that page; ignore the // subtotal at the bottom of the context page!) and finishes at the top of the next TARGET page where the teacher wrote the mark (e.g. 4 at top-left of Page 6 for Q32), assign that mark to the ORIGINAL question number (e.g. Q32) and set page_num to the TARGET page where the mark is written!\n"
         "4. SKIPPED & EXTRA QUESTIONS: Do NOT output questions the student skipped (only record 0 if the teacher explicitly wrote 0). If the teacher marked an answer as 'Extra' / 'अतिरिक्त' or struck it out because the student exceeded the choice limit, do NOT count it.\n"
         "5. OUTPUT COMPLETENESS: Put EVERY awarded mark from every TARGET page into `question_marks` (NEVER leave `question_marks` empty if marks exist, and NEVER only mention them in `notes`). For objective/group sections where one mark covers a range (e.g. 6 for Q1-Q6, 3 for Q7-Q10, 5 for Q11-Q15, 4 for Q16), record it as `Q1-Q6: 6`, `Q7-Q10: 3`, `Q11-Q15: 5`, `Q16: 4`.\n"
         "6. CROSS-VERIFY WITH TICK MARKS: For 1-mark objective/fill-in-the-blank/match sections, count the teacher's tick marks (/) and verify they match the margin number (e.g. 6 ticks = 6 marks, 4 ticks = 4 marks).\n"
@@ -260,10 +284,10 @@ def _extract_chunk(
     if context_page is not None:
         ctx_num, ctx_path = context_page
         parts.append({"text": f"--- CONTEXT ONLY Page {ctx_num} (DO NOT extract marks from this page; use ONLY to see which question started at the bottom and continued onto Page {chunk_pages[0][0]}) ---"})
-        parts.append(_inline_image_part(ctx_path.read_bytes()))
+        parts.append(_inline_image_part(ctx_path.read_bytes(), enhance_pencil=True))
     for page_num, p in chunk_pages:
         parts.append({"text": f"--- TARGET Page {page_num} ---"})
-        parts.append(_inline_image_part(p.read_bytes()))
+        parts.append(_inline_image_part(p.read_bytes(), enhance_pencil=True))
 
     schema = _clean_schema_for_gemini(BookletExtraction)
     if "properties" in schema:
@@ -352,6 +376,7 @@ def extract_booklet_marks(
     written_total: Optional[float] = None
     notes_list: List[str] = []
     seen_marks: Dict[str, Dict[str, Any]] = {}
+    page_subtotals_map: Dict[int, float] = {}
 
     for chunk_idx, cr in enumerate(chunk_results):
         if not reg and cr.register_no:
@@ -362,6 +387,9 @@ def extract_booklet_marks(
             written_total = cr.written_total
         if cr.notes.strip():
             notes_list.append(cr.notes.strip())
+        for ps in cr.page_subtotals:
+            if ps.page_num not in page_subtotals_map and ps.subtotal > 0:
+                page_subtotals_map[ps.page_num] = float(ps.subtotal)
         for q in cr.question_marks:
             raw_lbl = q.question_label.strip().upper()
             # Normalize "18" and "Q18" to canonical "Q18" so duplicate pages across chunks merge
@@ -397,6 +425,13 @@ def extract_booklet_marks(
     low_conf = [q["question_label"] for q in marks_list if float(q.get("confidence", 1.0)) < 0.80]
     if low_conf:
         reasons.append(f"Low confidence on {', '.join(low_conf)}")
+
+    # Cross-check each page's extracted sum against teacher's // page subtotal
+    for pnum, expected_sub in sorted(page_subtotals_map.items()):
+        page_sum = round(sum(float(q["marks"]) for q in marks_list if q.get("page_num") == pnum), 2)
+        if abs(page_sum - expected_sub) > 0.01:
+            reasons.append(f"Page {pnum} check: summed {page_sum} vs //{expected_sub:g} subtotal")
+
     if notes_list:
         reasons.append(" | ".join(notes_list))
 
